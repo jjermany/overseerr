@@ -6,7 +6,6 @@ import type {
 } from '@server/api/servarr/sonarr';
 import SonarrAPI from '@server/api/servarr/sonarr';
 import TheMovieDb from '@server/api/themoviedb';
-import { ANIME_KEYWORD_ID } from '@server/api/themoviedb/constants';
 import {
   MediaRequestStatus,
   MediaStatus,
@@ -18,6 +17,8 @@ import { MediaRequest } from '@server/entity/MediaRequest';
 import SeasonRequest from '@server/entity/SeasonRequest';
 import notificationManager, { Notification } from '@server/lib/notifications';
 import { getSettings } from '@server/lib/settings';
+import { hasAnimeKeyword } from '@server/lib/anime';
+import { selectDefaultRadarrServer } from '@server/lib/radarr';
 import logger from '@server/logger';
 import { isEqual, truncate } from 'lodash';
 import type {
@@ -151,14 +152,10 @@ export class MediaRequestSubscriber
         const tmdb = new TheMovieDb();
         const movie = await tmdb.getMovie({ movieId: entity.media.tmdbId });
 
-        const isAnime =
-          movie.genres?.some((g) => g.name === 'Animation') ||
-          (Array.isArray(movie.keywords?.keywords) &&
-            movie.keywords.keywords.some(
-              (k: any) =>
-                (typeof k === 'string' && k.toLowerCase() === 'anime') ||
-                (typeof k === 'object' && k.name?.toLowerCase() === 'anime')
-            ));
+        const movieKeywords =
+          (movie.keywords?.keywords as unknown) ??
+          (movie.keywords?.results as unknown);
+        const isAnime = hasAnimeKeyword(movieKeywords);
 
         let radarrSettings =
           entity.serverId !== null && entity.serverId >= 0
@@ -181,21 +178,10 @@ export class MediaRequestSubscriber
         }
 
         if (!radarrSettings) {
-          radarrSettings = settings.radarr.find(
-            (radarr) =>
-              radarr.isDefault &&
-              radarr.is4k === entity.is4k &&
-              (radarr.isAnime ?? false) === isAnime
-          );
-
-          if (!radarrSettings && isAnime) {
-            radarrSettings = settings.radarr.find(
-              (radarr) =>
-                radarr.isDefault &&
-                radarr.is4k === entity.is4k &&
-                !(radarr.isAnime ?? false)
-            );
-          }
+          radarrSettings = selectDefaultRadarrServer(settings.radarr, {
+            is4k: entity.is4k,
+            isAnime,
+          });
         }
 
         if (!radarrSettings) {
@@ -467,11 +453,7 @@ export class MediaRequestSubscriber
         let seriesType: SonarrSeries['seriesType'] = 'standard';
 
         // Change series type to anime if the anime keyword is present on tmdb
-        if (
-          series.keywords.results.some(
-            (keyword) => keyword.id === ANIME_KEYWORD_ID
-          )
-        ) {
+        if (hasAnimeKeyword(series.keywords?.results)) {
           seriesType = sonarrSettings.animeSeriesType ?? 'anime';
         }
 
