@@ -23,6 +23,6 @@ jobs:
         with:
           build: yarn cypress:build
           start: yarn start
-          wait-on: 'http://localhost:5055'
+          wait-on: 'npx --yes wait-on --timeout 120000 http-get://127.0.0.1:5055/api/v1/status'
         env:
           WITH_MIGRATIONS: true
