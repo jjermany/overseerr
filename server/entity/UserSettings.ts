@@ -20,6 +20,25 @@ export class UserSettings {
     Object.assign(this, init);
   }
 
+  /**
+   * User objects are embedded in many API responses (requests, issues,
+   * media). Notification credentials must never travel with them; the
+   * settings routes read these fields directly and return them to the
+   * owner only.
+   */
+  public toJSON(): Partial<UserSettings> {
+    const safe: Partial<UserSettings> = { ...this };
+
+    delete safe.pgpKey;
+    delete safe.pushbulletAccessToken;
+    delete safe.pushoverApplicationToken;
+    delete safe.pushoverUserKey;
+    delete safe.telegramChatId;
+    delete safe.user;
+
+    return safe;
+  }
+
   @PrimaryGeneratedColumn()
   public id: number;
 

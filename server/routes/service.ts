@@ -54,36 +54,40 @@ serviceRoutes.get<{ radarrId: string }>(
       url: RadarrAPI.buildUrl(radarrSettings, '/api/v3'),
     });
 
-    const profiles = await radarr.getProfiles();
-    const rootFolders = await radarr.getRootFolders();
-    const tags = await radarr.getTags();
+    try {
+      const profiles = await radarr.getProfiles();
+      const rootFolders = await radarr.getRootFolders();
+      const tags = await radarr.getTags();
 
-    return res.status(200).json({
-      server: {
-        id: radarrSettings.id,
-        name: radarrSettings.name,
-        is4k: radarrSettings.is4k,
-        isAnime: radarrSettings.isAnime ?? false,
-        isDefault: radarrSettings.isDefault,
-        activeDirectory: radarrSettings.activeDirectory,
-        activeProfileId: radarrSettings.activeProfileId,
-        activeAnimeProfileId: radarrSettings.activeAnimeProfileId,
-        activeAnimeDirectory: radarrSettings.activeAnimeDirectory,
-        activeTags: radarrSettings.tags,
-        activeAnimeTags: radarrSettings.animeTags,
-      },
-      profiles: profiles.map((profile) => ({
-        id: profile.id,
-        name: profile.name,
-      })),
-      rootFolders: rootFolders.map((folder) => ({
-        id: folder.id,
-        freeSpace: folder.freeSpace,
-        path: folder.path,
-        totalSpace: folder.totalSpace,
-      })),
-      tags,
-    } as ServiceCommonServerWithDetails);
+      return res.status(200).json({
+        server: {
+          id: radarrSettings.id,
+          name: radarrSettings.name,
+          is4k: radarrSettings.is4k,
+          isAnime: radarrSettings.isAnime ?? false,
+          isDefault: radarrSettings.isDefault,
+          activeDirectory: radarrSettings.activeDirectory,
+          activeProfileId: radarrSettings.activeProfileId,
+          activeAnimeProfileId: radarrSettings.activeAnimeProfileId,
+          activeAnimeDirectory: radarrSettings.activeAnimeDirectory,
+          activeTags: radarrSettings.tags,
+          activeAnimeTags: radarrSettings.animeTags,
+        },
+        profiles: profiles.map((profile) => ({
+          id: profile.id,
+          name: profile.name,
+        })),
+        rootFolders: rootFolders.map((folder) => ({
+          id: folder.id,
+          freeSpace: folder.freeSpace,
+          path: folder.path,
+          totalSpace: folder.totalSpace,
+        })),
+        tags,
+      } as ServiceCommonServerWithDetails);
+    } catch (e) {
+      next({ status: 500, message: e.message });
+    }
   }
 );
 

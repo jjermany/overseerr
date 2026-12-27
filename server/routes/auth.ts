@@ -7,6 +7,7 @@ import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
 
 const authRoutes = Router();
 
@@ -186,7 +187,28 @@ authRoutes.post('/plex', async (req, res, next) => {
   }
 });
 
-authRoutes.post('/local', async (req, res, next) => {
+// Slow down password guessing: 20 failed sign-ins per address in 15 minutes.
+// Successful sign-ins do not count, so a shared proxy address is not locked
+// out by normal use.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 20,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many sign-in attempts. Try again later.' },
+});
+
+// Stop the reset form being used to flood someone's inbox
+const passwordResetLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many password reset requests. Try again later.' },
+});
+
+authRoutes.post('/local', loginLimiter, async (req, res, next) => {
   const settings = getSettings();
   const userRepository = getRepository(User);
   const body = req.body as { email?: string; password?: string };
@@ -324,40 +346,44 @@ authRoutes.post('/logout', (req, res, next) => {
   });
 });
 
-authRoutes.post('/reset-password', async (req, res, next) => {
-  const userRepository = getRepository(User);
-  const body = req.body as { email?: string };
+authRoutes.post(
+  '/reset-password',
+  passwordResetLimiter,
+  async (req, res, next) => {
+    const userRepository = getRepository(User);
+    const body = req.body as { email?: string };
 
-  if (!body.email) {
-    return next({
-      status: 500,
-      message: 'Email address required.',
-    });
+    if (!body.email) {
+      return next({
+        status: 500,
+        message: 'Email address required.',
+      });
+    }
+
+    const user = await userRepository
+      .createQueryBuilder('user')
+      .where('user.email = :email', { email: body.email.toLowerCase() })
+      .getOne();
+
+    if (user) {
+      await user.resetPassword();
+      userRepository.save(user);
+      logger.info('Successfully sent password reset link', {
+        label: 'API',
+        ip: req.ip,
+        email: body.email,
+      });
+    } else {
+      logger.error('Something went wrong sending password reset link', {
+        label: 'API',
+        ip: req.ip,
+        email: body.email,
+      });
+    }
+
+    return res.status(200).json({ status: 'ok' });
   }
-
-  const user = await userRepository
-    .createQueryBuilder('user')
-    .where('user.email = :email', { email: body.email.toLowerCase() })
-    .getOne();
-
-  if (user) {
-    await user.resetPassword();
-    userRepository.save(user);
-    logger.info('Successfully sent password reset link', {
-      label: 'API',
-      ip: req.ip,
-      email: body.email,
-    });
-  } else {
-    logger.error('Something went wrong sending password reset link', {
-      label: 'API',
-      ip: req.ip,
-      email: body.email,
-    });
-  }
-
-  return res.status(200).json({ status: 'ok' });
-});
+);
 
 authRoutes.post('/reset-password/:guid', async (req, res, next) => {
   const userRepository = getRepository(User);

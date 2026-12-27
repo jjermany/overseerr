@@ -18,10 +18,11 @@ import type {
   MediaRequestBody,
   RequestResultsResponse,
 } from '@server/interfaces/api/requestInterfaces';
-import { mapMediaInfo } from '@server/models/common';
 import { Permission } from '@server/lib/permissions';
+import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
+import { mapMediaInfo } from '@server/models/common';
 import { Router } from 'express';
 
 const requestRoutes = Router();
@@ -342,11 +343,21 @@ requestRoutes.put<{ requestId: string }>(
         return next({ status: 404, message: 'Request not found.' });
       }
 
+      const canManageRequests = !!req.user?.hasPermission(
+        Permission.MANAGE_REQUESTS
+      );
+      const canUseOverrides =
+        canManageRequests ||
+        !!req.user?.hasPermission(Permission.REQUEST_ADVANCED);
+
+      // The stored request type decides what is being edited, never the body.
+      // Requesters may only change their own requests while still pending;
+      // otherwise an edit would re-send an approved request unreviewed.
       if (
+        !canManageRequests &&
         (request.requestedBy.id !== req.user?.id ||
-          (req.body.mediaType !== 'tv' &&
-            !req.user?.hasPermission(Permission.REQUEST_ADVANCED))) &&
-        !req.user?.hasPermission(Permission.MANAGE_REQUESTS)
+          request.status !== MediaRequestStatus.PENDING ||
+          (request.type !== MediaType.TV && !canUseOverrides))
       ) {
         return next({
           status: 403,
@@ -374,7 +385,7 @@ requestRoutes.put<{ requestId: string }>(
         });
       }
 
-      if (req.body.mediaType === MediaType.MOVIE) {
+      if (request.type === MediaType.MOVIE) {
         request.serverId = req.body.serverId;
         request.profileId = req.body.profileId;
         request.rootFolder = req.body.rootFolder;
@@ -383,17 +394,23 @@ requestRoutes.put<{ requestId: string }>(
         request.partialAvailabilityNotified = false;
 
         requestRepository.save(request);
-      } else if (req.body.mediaType === MediaType.TV) {
+      } else if (request.type === MediaType.TV) {
         const mediaRepository = getRepository(Media);
-        request.serverId = req.body.serverId;
-        request.profileId = req.body.profileId;
-        request.rootFolder = req.body.rootFolder;
-        request.languageProfileId = req.body.languageProfileId;
-        request.tags = req.body.tags;
+        if (canUseOverrides) {
+          request.serverId = req.body.serverId;
+          request.profileId = req.body.profileId;
+          request.rootFolder = req.body.rootFolder;
+          request.languageProfileId = req.body.languageProfileId;
+          request.tags = req.body.tags;
+        }
         request.requestedBy = requestUser as User;
         request.partialAvailabilityNotified = false;
 
-        const requestedSeasons = req.body.seasons as number[] | undefined;
+        const requestedSeasons = getSettings().main.includeSpecialsInRequests
+          ? (req.body.seasons as number[] | undefined)
+          : (req.body.seasons as number[] | undefined)?.filter(
+              (seasonNumber) => seasonNumber !== 0
+            );
 
         if (!requestedSeasons || requestedSeasons.length === 0) {
           throw new Error(
@@ -480,8 +497,8 @@ requestRoutes.delete('/:requestId', async (req, res, next) => {
 
     if (
       !req.user?.hasPermission(Permission.MANAGE_REQUESTS) &&
-      request.requestedBy.id !== req.user?.id &&
-      request.status !== 1
+      (request.requestedBy.id !== req.user?.id ||
+        request.status !== MediaRequestStatus.PENDING)
     ) {
       return next({
         status: 401,

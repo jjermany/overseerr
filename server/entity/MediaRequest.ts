@@ -89,6 +89,24 @@ export class MediaRequest {
       throw new Error('User missing from request context.');
     }
 
+    // Server, profile, root folder and tag overrides are an advanced request
+    // feature. Ignore them from anyone who is not allowed to use it.
+    if (
+      !user.hasPermission(
+        [Permission.REQUEST_ADVANCED, Permission.MANAGE_REQUESTS],
+        { type: 'or' }
+      )
+    ) {
+      requestBody = {
+        ...requestBody,
+        serverId: undefined,
+        profileId: undefined,
+        rootFolder: undefined,
+        languageProfileId: undefined,
+        tags: undefined,
+      };
+    }
+
     if (
       requestBody.mediaType === MediaType.MOVIE &&
       !requestUser.hasPermission(

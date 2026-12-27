@@ -18,6 +18,7 @@ import { hasPermission, Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
+import type { RequestHandler } from 'express';
 import { Router } from 'express';
 import gravatarUrl from 'gravatar-url';
 import { findIndex, sortBy } from 'lodash';
@@ -183,18 +184,42 @@ router.post<
   }
 });
 
+// Push subscriptions hold delivery keys, so only the owner or a user
+// manager may read or remove them
+const canAccessPushSubscriptions: RequestHandler<{ userId: number }> = (
+  req,
+  _res,
+  next
+) => {
+  if (
+    !req.user ||
+    (req.user.id !== Number(req.params.userId) &&
+      !req.user.hasPermission(Permission.MANAGE_USERS))
+  ) {
+    return next({
+      status: 403,
+      message: "You do not have permission to view this user's subscriptions.",
+    });
+  }
+
+  next();
+};
+
 router.get<{ userId: number }>(
   '/:userId/pushSubscriptions',
+  canAccessPushSubscriptions,
   async (req, res, next) => {
     try {
       const userPushSubRepository = getRepository(UserPushSubscription);
 
       const userPushSubs = await userPushSubRepository.find({
-        relations: { user: true },
         where: { user: { id: req.params.userId } },
       });
 
-      return res.status(200).json(userPushSubs);
+      // The user relation is eager; never send it back with the keys
+      return res
+        .status(200)
+        .json(userPushSubs.map((sub) => ({ ...sub, user: undefined })));
     } catch (e) {
       next({ status: 404, message: 'User subscriptions not found.' });
     }
@@ -203,21 +228,19 @@ router.get<{ userId: number }>(
 
 router.get<{ userId: number; endpoint: string }>(
   '/:userId/pushSubscription/:endpoint',
+  canAccessPushSubscriptions,
   async (req, res, next) => {
     try {
       const userPushSubRepository = getRepository(UserPushSubscription);
 
       const userPushSub = await userPushSubRepository.findOneOrFail({
-        relations: {
-          user: true,
-        },
         where: {
           user: { id: req.params.userId },
           endpoint: req.params.endpoint,
         },
       });
 
-      return res.status(200).json(userPushSub);
+      return res.status(200).json({ ...userPushSub, user: undefined });
     } catch (e) {
       next({ status: 404, message: 'User subscription not found.' });
     }
@@ -226,6 +249,7 @@ router.get<{ userId: number; endpoint: string }>(
 
 router.delete<{ userId: number; endpoint: string }>(
   '/:userId/pushSubscription/:endpoint',
+  canAccessPushSubscriptions,
   async (req, res, next) => {
     try {
       const userPushSubRepository = getRepository(UserPushSubscription);

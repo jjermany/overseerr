@@ -91,6 +91,11 @@ interface DiscordWebhookPayload {
   };
 }
 
+// A Discord user ID is a snowflake: digits only. Anything else in this
+// user-editable field could smuggle a mention such as @everyone.
+const isDiscordUserId = (value?: string): boolean =>
+  !!value && /^\d{17,20}$/.test(value);
+
 class DiscordAgent
   extends BaseAgent<NotificationAgentDiscord>
   implements NotificationAgent
@@ -266,7 +271,7 @@ class DiscordAgent
               NotificationAgentKey.DISCORD,
               type
             ) &&
-            payload.notifyUser.settings.discordId
+            isDiscordUserId(payload.notifyUser.settings.discordId)
           ) {
             userMentions.push(`<@${payload.notifyUser.settings.discordId}>`);
           }
@@ -284,7 +289,7 @@ class DiscordAgent
                     NotificationAgentKey.DISCORD,
                     type
                   ) &&
-                  user.settings.discordId &&
+                  isDiscordUserId(user.settings.discordId) &&
                   shouldSendAdminNotification(type, user, payload)
               )
               .map((user) => `<@${user.settings?.discordId}>`)

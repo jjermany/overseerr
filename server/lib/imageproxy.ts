@@ -187,12 +187,19 @@ class ImageProxy {
       });
 
       const buffer = Buffer.from(response.data, 'binary');
-      const extension = path.split('.').pop() ?? '';
+      // Both values end up in a file name, so keep them to safe characters
+      const extension = (path.split('.').pop() ?? '').replace(
+        /[^A-Za-z0-9]/g,
+        ''
+      );
       const maxAge = Number(
         (response.headers['cache-control'] ?? '0').split('=')[1]
       );
       const expireAt = Date.now() + maxAge * 1000;
-      const etag = (response.headers.etag ?? '').replace(/"/g, '');
+      const etag = String(response.headers.etag ?? '').replace(
+        /[^A-Za-z0-9_-]/g,
+        ''
+      );
 
       await this.writeToCacheDir(
         directory,
