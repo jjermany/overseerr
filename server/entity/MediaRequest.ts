@@ -17,6 +17,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   ManyToOne,
   OneToMany,
   PrimaryGeneratedColumn,
@@ -406,12 +407,14 @@ export class MediaRequest {
   @Column({ type: 'integer' })
   public status: MediaRequestStatus;
 
+  @Index('IDX_media_request_mediaId')
   @ManyToOne(() => Media, (media) => media.requests, {
     eager: true,
     onDelete: 'CASCADE',
   })
   public media: Media;
 
+  @Index('IDX_media_request_requestedById')
   @ManyToOne(() => User, (user) => user.requests, {
     eager: true,
     onDelete: 'CASCADE',

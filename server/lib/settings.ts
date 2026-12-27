@@ -1,4 +1,4 @@
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
 import fs from 'fs';
 import { merge } from 'lodash';
 import path from 'path';
@@ -266,6 +266,7 @@ export type JobId =
 
 interface AllSettings {
   clientId: string;
+  sessionSecret?: string;
   vapidPublic: string;
   vapidPrivate: string;
   main: MainSettings;
@@ -551,6 +552,19 @@ class Settings {
     }
 
     return this.data.clientId;
+  }
+
+  /**
+   * Signs session cookies. Kept separate from clientId, which is sent to
+   * Plex and other third parties and so is not a secret.
+   */
+  get sessionSecret(): string {
+    if (!this.data.sessionSecret) {
+      this.data.sessionSecret = randomBytes(32).toString('hex');
+      this.save();
+    }
+
+    return this.data.sessionSecret;
   }
 
   get vapidPublic(): string {

@@ -23,6 +23,7 @@ import imageproxy from '@server/routes/imageproxy';
 import { getAppVersion } from '@server/utils/appVersion';
 import restartFlag from '@server/utils/restartFlag';
 import { getClientIp } from '@supercharge/request-ip';
+import compression from 'compression';
 import { TypeormStore } from 'connect-typeorm/out';
 import cookieParser from 'cookie-parser';
 import csurf from 'csurf';
@@ -104,6 +105,8 @@ app
     if (settings.main.trustProxy) {
       server.enable('trust proxy');
     }
+    // gzip API and page responses (TV detail payloads are large)
+    server.use(compression());
     server.use(cookieParser());
     server.use(express.json());
     server.use(express.urlencoded({ extended: true }));
@@ -146,7 +149,7 @@ app
     server.use(
       '/api',
       session({
-        secret: settings.clientId,
+        secret: settings.sessionSecret,
         resave: false,
         saveUninitialized: false,
         cookie: {

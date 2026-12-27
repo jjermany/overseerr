@@ -193,7 +193,7 @@ class ImageProxy {
         ''
       );
       const maxAge = Number(
-        (response.headers['cache-control'] ?? '0').split('=')[1]
+        String(response.headers['cache-control'] ?? '0').split('=')[1]
       );
       const expireAt = Date.now() + maxAge * 1000;
       const etag = String(response.headers.etag ?? '').replace(

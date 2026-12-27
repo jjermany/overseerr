@@ -4,6 +4,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   ManyToOne,
   OneToMany,
   PrimaryGeneratedColumn,
@@ -30,6 +31,7 @@ class Issue {
   @Column({ type: 'int', default: 0 })
   public problemEpisode: number;
 
+  @Index('IDX_issue_mediaId')
   @ManyToOne(() => Media, (media) => media.issues, {
     eager: true,
     onDelete: 'CASCADE',

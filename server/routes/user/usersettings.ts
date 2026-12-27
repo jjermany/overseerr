@@ -9,6 +9,7 @@ import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
+import { revokeUserSessions } from '@server/utils/sessions';
 import { Router } from 'express';
 import { canMakePermissionsChange } from '.';
 
@@ -215,6 +216,7 @@ userSettingsRoutes.post<
     ) {
       await user.setPassword(req.body.newPassword);
       await userRepository.save(user);
+      await revokeUserSessions(user.id);
       logger.debug('Password overriden by user.', {
         label: 'User Settings',
         userEmail: user.email,
@@ -238,6 +240,8 @@ userSettingsRoutes.post<
 
     await user.setPassword(req.body.newPassword);
     await userRepository.save(user);
+    // Other devices are signed out; this one stays signed in
+    await revokeUserSessions(user.id, req.sessionID);
 
     return res.status(204).send();
   } catch (e) {
