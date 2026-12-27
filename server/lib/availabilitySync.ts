@@ -379,6 +379,23 @@ class AvailabilitySync {
     }
   }
 
+  /**
+   * Radarr/Sonarr IDs only mean something on the server that issued them.
+   * When we know which server holds a title, ask only that one; asking the
+   * others could match an unrelated title that happens to share the ID.
+   */
+  private serversFor<T extends { id: number; is4k: boolean }>(
+    servers: T[],
+    media: Media,
+    is4k: boolean
+  ): T[] {
+    const pool = servers.filter((server) => server.is4k === is4k);
+    const serviceId = media[is4k ? 'serviceId4k' : 'serviceId'];
+    const owner = pool.filter((server) => server.id === serviceId);
+
+    return owner.length > 0 ? owner : pool;
+  }
+
   private async mediaExistsInRadarr(
     media: Media,
     is4k: boolean
@@ -387,9 +404,7 @@ class AvailabilitySync {
 
     // Check for availability in all of the available radarr servers
     // If any find the media, we will assume the media exists
-    for (const server of this.radarrServers.filter(
-      (server) => server.is4k === is4k
-    )) {
+    for (const server of this.serversFor(this.radarrServers, media, is4k)) {
       const radarrAPI = new RadarrAPI({
         apiKey: server.apiKey,
         url: RadarrAPI.buildUrl(server, '/api/v3'),
@@ -410,7 +425,8 @@ class AvailabilitySync {
           });
         }
 
-        if (radarr && radarr.hasFile) {
+        // Guard against an ID that belongs to a different movie on this server
+        if (radarr && radarr.hasFile && radarr.tmdbId === media.tmdbId) {
           existsInRadarr = true;
         }
       } catch (ex) {
@@ -441,9 +457,7 @@ class AvailabilitySync {
 
     // Check for availability in all of the available sonarr servers
     // If any find the media, we will assume the media exists
-    for (const server of this.sonarrServers.filter((server) => {
-      return server.is4k === is4k;
-    })) {
+    for (const server of this.serversFor(this.sonarrServers, media, is4k)) {
       const sonarrAPI = new SonarrAPI({
         apiKey: server.apiKey,
         url: SonarrAPI.buildUrl(server, '/api/v3'),
@@ -523,9 +537,7 @@ class AvailabilitySync {
     // Check each sonarr instance to see if the media still exists
     // If found, we will assume the media exists and prevent removal
     // We can use the cache we built when we fetched the series with mediaExistsInSonarr
-    for (const server of this.sonarrServers.filter(
-      (server) => server.is4k === is4k
-    )) {
+    for (const server of this.serversFor(this.sonarrServers, media, is4k)) {
       let sonarrSeasons: SonarrSeason[] | undefined;
 
       if (media.externalServiceId && !is4k) {

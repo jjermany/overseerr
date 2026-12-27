@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { getEpisodeAirDate } from '../sonarrEpisodeDate';
+import { getEpisodeAirDate } from '@server/subscriber/sonarrEpisodeDate';
 
 type Episode = Parameters<typeof getEpisodeAirDate>[0];
 

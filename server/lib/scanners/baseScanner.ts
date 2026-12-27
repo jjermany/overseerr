@@ -3,6 +3,7 @@ import { MediaStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import Season from '@server/entity/Season';
+import { checkCaughtUpRequests } from '@server/lib/catchUpNotifications';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import AsyncLock from '@server/utils/asyncLock';
@@ -462,6 +463,15 @@ class BaseScanner<T> {
             : MediaStatus.UNKNOWN;
         await mediaRepository.save(media);
         this.log(`Updating existing title: ${title}`);
+
+        // A season that stays partially available as episodes arrive changes
+        // no status, so nothing else would re-check open requests for it.
+        if (
+          media.status === MediaStatus.PARTIALLY_AVAILABLE ||
+          media.status4k === MediaStatus.PARTIALLY_AVAILABLE
+        ) {
+          checkCaughtUpRequests(media.id);
+        }
       } else {
         const newMedia = new Media({
           mediaType: MediaType.TV,

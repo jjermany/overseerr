@@ -13,11 +13,7 @@ const cases: TestCase[] = [
     run: () => {
       const result = resolveRequestedSeasonNumbers(
         'all',
-        [
-          { season_number: 0 },
-          { season_number: 1 },
-          { season_number: 2 },
-        ],
+        [{ season_number: 0 }, { season_number: 1 }, { season_number: 2 }],
         false
       );
 
@@ -35,13 +31,18 @@ const cases: TestCase[] = [
   {
     name: 'includes season 0 when specials are enabled',
     run: () => {
-      const tmdbSeasons = [
-        { season_number: 0 },
-        { season_number: 1 },
-      ];
+      const tmdbSeasons = [{ season_number: 0 }, { season_number: 1 }];
 
-      const resultFromAll = resolveRequestedSeasonNumbers('all', tmdbSeasons, true);
-      const resultFromArray = resolveRequestedSeasonNumbers([0, 2], tmdbSeasons, true);
+      const resultFromAll = resolveRequestedSeasonNumbers(
+        'all',
+        tmdbSeasons,
+        true
+      );
+      const resultFromArray = resolveRequestedSeasonNumbers(
+        [0, 2],
+        tmdbSeasons,
+        true
+      );
 
       assert.deepStrictEqual(resultFromAll, [0, 1]);
       assert.deepStrictEqual(resultFromArray, [0, 2]);
@@ -59,7 +60,9 @@ for (const testCase of cases) {
     failed = true;
     process.stderr.write(`✗ ${testCase.name}\n`);
     process.stderr.write(
-      `${error instanceof Error ? error.stack ?? error.message : String(error)}\n`
+      `${
+        error instanceof Error ? error.stack ?? error.message : String(error)
+      }\n`
     );
   }
 }
