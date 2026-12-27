@@ -74,6 +74,11 @@ export class MediaRequestSubscriber
   }
 
   private async notifyAvailableSeries(entity: MediaRequest) {
+    // Skip notification if user was already notified via catch-up notification
+    if (entity.partialAvailabilityNotified) {
+      return;
+    }
+
     // Find all seasons in the related media entity
     // and see if they are available, then we can check
     // if the request contains the same seasons
@@ -152,9 +157,13 @@ export class MediaRequestSubscriber
         const tmdb = new TheMovieDb();
         const movie = await tmdb.getMovie({ movieId: entity.media.tmdbId });
 
+        // TMDB returns movie keywords under `keywords`; tolerate the TV-style
+        // `results` shape as well
+        const keywordContainer = movie.keywords as
+          | { keywords?: unknown; results?: unknown }
+          | undefined;
         const movieKeywords =
-          (movie.keywords?.keywords as unknown) ??
-          (movie.keywords?.results as unknown);
+          keywordContainer?.keywords ?? keywordContainer?.results;
         const isAnime = hasAnimeKeyword(movieKeywords);
 
         let radarrSettings =

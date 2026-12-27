@@ -1,3 +1,6 @@
+import SonarrAPI from '@server/api/servarr/sonarr';
+import type { SonarrEpisode } from '@server/api/servarr/sonarr';
+import TheMovieDb from '@server/api/themoviedb';
 import {
   MediaRequestStatus,
   MediaStatus,
@@ -8,8 +11,14 @@ import Media from '@server/entity/Media';
 import { MediaRequest } from '@server/entity/MediaRequest';
 import Season from '@server/entity/Season';
 import SeasonRequest from '@server/entity/SeasonRequest';
+import notificationManager, { Notification } from '@server/lib/notifications';
+import { getSettings } from '@server/lib/settings';
+import logger from '@server/logger';
+import { truncate } from 'lodash';
 import type { EntitySubscriberInterface, UpdateEvent } from 'typeorm';
 import { EventSubscriber } from 'typeorm';
+
+import { getEpisodeAirDate } from './sonarrEpisodeDate';
 
 @EventSubscriber()
 export class MediaSubscriber implements EntitySubscriberInterface<Media> {
@@ -28,6 +37,170 @@ export class MediaSubscriber implements EntitySubscriberInterface<Media> {
         request.status = MediaRequestStatus.APPROVED;
         await requestRepository.save(request);
       }
+    }
+  }
+
+  private async notifyRequestCaughtUp(
+    request: MediaRequest,
+    is4k: boolean
+  ) {
+    if (request.partialAvailabilityNotified) {
+      return;
+    }
+
+    const media = request.media;
+    const serviceId = media[is4k ? 'serviceId4k' : 'serviceId'];
+    const externalServiceId = media[is4k ? 'externalServiceId4k' : 'externalServiceId'];
+
+    if (serviceId === null || serviceId === undefined) {
+      return;
+    }
+
+    if (externalServiceId === null || externalServiceId === undefined) {
+      return;
+    }
+
+    const settings = getSettings();
+    const sonarrSettings = settings.sonarr.find(
+      (sonarr) => sonarr.id === serviceId
+    );
+
+    if (!sonarrSettings) {
+      return;
+    }
+
+    try {
+      const sonarr = new SonarrAPI({
+        apiKey: sonarrSettings.apiKey,
+        url: SonarrAPI.buildUrl(sonarrSettings, '/api/v3'),
+      });
+
+      const series = await sonarr.getSeriesById(externalServiceId);
+      const episodes = await sonarr.getEpisodesBySeriesId(
+        series.id ?? externalServiceId
+      );
+
+      const episodesBySeason = new Map<number, SonarrEpisode[]>();
+
+      for (const episode of episodes) {
+        if (!episodesBySeason.has(episode.seasonNumber)) {
+          episodesBySeason.set(episode.seasonNumber, []);
+        }
+
+        episodesBySeason.get(episode.seasonNumber)!.push(episode);
+      }
+
+      const now = Date.now();
+      let hasAiredEpisodes = false;
+
+      const allCaughtUp = request.seasons.every((seasonRequest) => {
+        if (seasonRequest.seasonNumber === 0) {
+          return true;
+        }
+
+        const sonarrSeason = series.seasons.find(
+          (season) => season.seasonNumber === seasonRequest.seasonNumber
+        );
+
+        if (!sonarrSeason) {
+          return false;
+        }
+
+        const seasonEpisodes =
+          episodesBySeason.get(seasonRequest.seasonNumber) ?? [];
+
+        const relevantEpisodes = seasonEpisodes.filter(
+          (episode) => episode.monitored || episode.hasFile
+        );
+
+        if (relevantEpisodes.length === 0) {
+          return false;
+        }
+
+        let airedEpisodeCount = 0;
+        let downloadedAiredEpisodeCount = 0;
+
+        for (const episode of relevantEpisodes) {
+          const airDate = getEpisodeAirDate(episode);
+          const rawAirDate = episode.airDateUtc ?? episode.airDate;
+          const hasProvidedAirDate =
+            typeof rawAirDate === 'string' && rawAirDate.trim().length > 0;
+
+          const episodeHasAired =
+            (airDate !== undefined && airDate <= now) ||
+            (!hasProvidedAirDate && episode.hasFile);
+
+          if (episodeHasAired) {
+            airedEpisodeCount += 1;
+
+            if (episode.hasFile) {
+              downloadedAiredEpisodeCount += 1;
+            }
+          }
+        }
+
+        if (airedEpisodeCount > 0) {
+          hasAiredEpisodes = true;
+        }
+
+        if (airedEpisodeCount === 0) {
+          return false;
+        }
+
+        return downloadedAiredEpisodeCount >= airedEpisodeCount;
+      });
+
+      if (!hasAiredEpisodes || !allCaughtUp) {
+        return;
+      }
+
+      const tmdb = new TheMovieDb();
+      const tv = await tmdb.getTvShow({ tvId: media.tmdbId });
+
+      const requestedSeasonNumbers = request.seasons
+        .map((season) => season.seasonNumber)
+        .filter((seasonNumber) => seasonNumber !== 0)
+        .sort((a, b) => a - b);
+
+      notificationManager.sendNotification(Notification.MEDIA_AVAILABLE, {
+        event: `${is4k ? '4K ' : ''}Series Request Now Available`,
+        subject: `${tv.name}${
+          tv.first_air_date ? ` (${tv.first_air_date.slice(0, 4)})` : ''
+        }`,
+        message: truncate(tv.overview, {
+          length: 500,
+          separator: /\s/,
+          omission: '…',
+        }),
+        notifyAdmin: false,
+        notifySystem: true,
+        notifyUser: request.requestedBy,
+        image: tv.poster_path
+          ? `https://image.tmdb.org/t/p/w600_and_h900_bestv2${tv.poster_path}`
+          : undefined,
+        media,
+        extra:
+          requestedSeasonNumbers.length > 0
+            ? [
+                {
+                  name: 'Requested Seasons',
+                  value: requestedSeasonNumbers.join(', '),
+                },
+              ]
+            : undefined,
+        request,
+      });
+
+      const requestRepository = getRepository(MediaRequest);
+      request.partialAvailabilityNotified = true;
+      await requestRepository.save(request);
+    } catch (e) {
+      logger.error('Unable to send catch-up notification', {
+        label: 'Notifications',
+        errorMessage: (e as Error).message,
+        mediaId: request.media.id,
+        requestId: request.id,
+      });
     }
   }
 
@@ -87,11 +260,8 @@ export class MediaSubscriber implements EntitySubscriberInterface<Media> {
               const previousSeasonStatus =
                 matchingOldSeason?.[request.is4k ? 'status4k' : 'status'];
 
-              const hasStatusChanged =
-                currentSeasonStatus !== previousSeasonStatus;
-
               const shouldUpdate =
-                (hasStatusChanged ||
+                (currentSeasonStatus !== previousSeasonStatus ||
                   requestSeason.status === MediaRequestStatus.COMPLETED) &&
                 (currentSeasonStatus === MediaStatus.AVAILABLE ||
                   currentSeasonStatus === MediaStatus.DELETED);
@@ -114,6 +284,8 @@ export class MediaSubscriber implements EntitySubscriberInterface<Media> {
         if (shouldComplete) {
           request.status = MediaRequestStatus.COMPLETED;
           completedRequests.push(request);
+        } else if (event.mediaType === MediaType.TV) {
+          await this.notifyRequestCaughtUp(request, is4k);
         }
       }
 
