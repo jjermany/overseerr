@@ -19,6 +19,7 @@ import type {
   RequestResultsResponse,
 } from '@server/interfaces/api/requestInterfaces';
 import { Permission } from '@server/lib/permissions';
+import { getRequestProgress } from '@server/lib/requestProgress';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
@@ -326,6 +327,46 @@ requestRoutes.get('/:requestId', async (req, res, next) => {
     next({ status: 404, message: 'Request not found.' });
   }
 });
+
+/**
+ * Live progress of a request: its stage, how far along it is, and for series
+ * which episodes are still outstanding. Visible to the requester and to
+ * anyone who can manage or view requests.
+ */
+requestRoutes.get<{ requestId: string }>(
+  '/:requestId/progress',
+  async (req, res, next) => {
+    const requestRepository = getRepository(MediaRequest);
+
+    try {
+      const request = await requestRepository.findOneOrFail({
+        where: { id: Number(req.params.requestId) },
+        relations: { requestedBy: true, media: true },
+      });
+
+      if (
+        request.requestedBy.id !== req.user?.id &&
+        !req.user?.hasPermission(
+          [Permission.MANAGE_REQUESTS, Permission.REQUEST_VIEW],
+          { type: 'or' }
+        )
+      ) {
+        return next({
+          status: 403,
+          message: 'You do not have permission to view this request.',
+        });
+      }
+
+      return res.status(200).json(await getRequestProgress(request));
+    } catch (e) {
+      logger.debug('Something went wrong retrieving request progress.', {
+        label: 'API',
+        errorMessage: e.message,
+      });
+      next({ status: 404, message: 'Request not found.' });
+    }
+  }
+);
 
 requestRoutes.put<{ requestId: string }>(
   '/:requestId',

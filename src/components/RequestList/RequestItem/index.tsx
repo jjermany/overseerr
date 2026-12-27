@@ -3,6 +3,7 @@ import Button from '@app/components/Common/Button';
 import CachedImage from '@app/components/Common/CachedImage';
 import ConfirmButton from '@app/components/Common/ConfirmButton';
 import RequestModal from '@app/components/RequestModal';
+import RequestProgress from '@app/components/RequestProgress';
 import StatusBadge from '@app/components/StatusBadge';
 import useDeepLinks from '@app/hooks/useDeepLinks';
 import { Permission, useUser } from '@app/hooks/useUser';
@@ -290,8 +291,7 @@ const RequestItem = ({ request, revalidateList }: RequestItemProps) => {
         refreshIntervalHelper(
           {
             downloadStatus:
-              currentData?.media.downloadStatus ??
-              request.media.downloadStatus,
+              currentData?.media.downloadStatus ?? request.media.downloadStatus,
             downloadStatus4k:
               currentData?.media.downloadStatus4k ??
               request.media.downloadStatus4k,
@@ -310,9 +310,7 @@ const RequestItem = ({ request, revalidateList }: RequestItemProps) => {
 
     return !!(
       title.genres?.some((genre) => genre.name === 'Animation') ||
-      title.keywords?.some(
-        (keyword) => keyword.name?.toLowerCase() === 'anime'
-      )
+      title.keywords?.some((keyword) => keyword.name?.toLowerCase() === 'anime')
     );
   }, [title]);
 
@@ -387,7 +385,7 @@ const RequestItem = ({ request, revalidateList }: RequestItemProps) => {
           setShowEditModal(false);
         }}
       />
-      <div className="relative flex w-full flex-col justify-between overflow-hidden rounded-xl bg-gray-800 py-4 text-gray-400 shadow-md ring-1 ring-gray-700 xl:h-28 xl:flex-row">
+      <div className="relative flex w-full flex-col justify-between overflow-hidden rounded-xl bg-gray-800 py-4 text-gray-400 shadow-md ring-1 ring-gray-700 xl:min-h-[7rem] xl:flex-row">
         {title.backdropPath && (
           <div className="absolute inset-0 z-0 w-full bg-cover bg-center xl:w-2/3">
             <CachedImage
@@ -521,6 +519,13 @@ const RequestItem = ({ request, revalidateList }: RequestItemProps) => {
                 />
               )}
             </div>
+            {requestData.status === MediaRequestStatus.APPROVED &&
+              requestData.media[requestData.is4k ? 'status4k' : 'status'] !==
+                MediaStatus.AVAILABLE && (
+                <div className="mb-1 max-w-sm pr-4">
+                  <RequestProgress requestId={requestData.id} />
+                </div>
+              )}
             <div className="card-field">
               {hasPermission(
                 [Permission.MANAGE_REQUESTS, Permission.REQUEST_VIEW],

@@ -5303,6 +5303,55 @@ paths:
       responses:
         '204':
           description: Succesfully removed request
+  /request/{requestId}/progress:
+    get:
+      summary: Get the live progress of a request
+      description: |
+        Returns the stage a request is in, how far along it is and, for series, which episodes are still outstanding. Returns null for requests that are not being worked on.
+
+        Visible to the requester and to users with the `MANAGE_REQUESTS` or `REQUEST_VIEW` permission.
+      tags:
+        - request
+      parameters:
+        - in: path
+          name: requestId
+          description: Request ID
+          required: true
+          schema:
+            type: string
+            example: '1'
+      responses:
+        '200':
+          description: Request progress
+          content:
+            application/json:
+              schema:
+                type: object
+                nullable: true
+                properties:
+                  stage:
+                    type: string
+                    enum:
+                      - pending
+                      - searching
+                      - downloading
+                      - importing
+                      - stalled
+                      - waiting
+                      - available
+                  percent:
+                    type: number
+                    nullable: true
+                  estimatedCompletionTime:
+                    type: string
+                  nextAirDate:
+                    type: string
+                  episodes:
+                    type: object
+                  items:
+                    type: array
+                    items:
+                      type: object
   /request/{requestId}/retry:
     post:
       summary: Retry failed request
