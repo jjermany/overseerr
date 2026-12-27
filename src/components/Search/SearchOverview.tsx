@@ -105,13 +105,11 @@ const SearchOverview = ({
         <>
           <div className="slider-header">
             {hasMoreResults ? (
-              <Link href={viewAllUrl}>
-                <a className="slider-title min-w-0 pr-16">
-                  <span className="truncate">
-                    {intl.formatMessage(messages.titles)}
-                  </span>
-                  <ArrowRightCircleIcon />
-                </a>
+              <Link href={viewAllUrl} className="slider-title min-w-0 pr-16">
+                <span className="truncate">
+                  {intl.formatMessage(messages.titles)}
+                </span>
+                <ArrowRightCircleIcon />
               </Link>
             ) : (
               <div className="slider-title">

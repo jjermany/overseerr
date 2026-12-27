@@ -436,9 +436,7 @@ const SettingsMain = () => {
                     className="checkbox-label"
                   >
                     <span className="mr-2">
-                      {intl.formatMessage(
-                        messages.includeSpecialsInRequests
-                      )}
+                      {intl.formatMessage(messages.includeSpecialsInRequests)}
                     </span>
                   </label>
                   <div className="form-input-area">

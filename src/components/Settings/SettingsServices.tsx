@@ -329,8 +329,7 @@ const SettingsServices = () => {
               ) : (
                 radarrData.some((radarr) => radarr.is4k) &&
                 !radarrData.some(
-                  (radarr) =>
-                    radarr.isDefault && radarr.is4k && !radarr.isAnime
+                  (radarr) => radarr.isDefault && radarr.is4k && !radarr.isAnime
                 ) && (
                   <Alert
                     title={intl.formatMessage(messages.noDefault4kServer, {

@@ -1,4 +1,4 @@
-FROM node:18.18.2-alpine AS BUILD_IMAGE
+FROM node:22-alpine AS BUILD_IMAGE
 
 WORKDIR /app
 
@@ -27,14 +27,15 @@ RUN yarn build
 # remove development dependencies
 RUN yarn install --production --ignore-scripts --prefer-offline
 
-RUN rm -rf src server .next/cache
+# the glibc build of the Next.js compiler cannot load on Alpine
+RUN rm -rf src server .next/cache node_modules/@next/swc-linux-*-gnu
 
 RUN touch config/DOCKER
 
 RUN echo "{\"commitTag\": \"${COMMIT_TAG}\"}" > committag.json
 
 
-FROM node:18.18.2-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 

@@ -87,8 +87,7 @@ const PermissionOption = ({
     // Request 4K and Auto-Approve 4K require both 4K movie & 4K series requests to be enabled
     ((option.permission === Permission.REQUEST_4K ||
       option.permission === Permission.AUTO_APPROVE_4K) &&
-      (!movie4kRequestsEnabled ||
-        !settings.currentSettings.series4kEnabled)) ||
+      (!movie4kRequestsEnabled || !settings.currentSettings.series4kEnabled)) ||
     // Request 4K Movie and Auto-Approve 4K Movie require 4K movie requests to be enabled
     ((option.permission === Permission.REQUEST_4K_MOVIE ||
       option.permission === Permission.AUTO_APPROVE_4K_MOVIE) &&

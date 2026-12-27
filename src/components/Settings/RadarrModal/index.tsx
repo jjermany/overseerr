@@ -157,9 +157,7 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
       then: (schema) => schema.nullable(),
       otherwise: (schema) =>
         schema.required(
-          intl.formatMessage(
-            messages.validationMinimumAvailabilityRequired
-          )
+          intl.formatMessage(messages.validationMinimumAvailabilityRequired)
         ),
     }),
     externalUrl: Yup.string()
@@ -650,9 +648,7 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
                                 ? intl.formatMessage(
                                     messages.testFirstRootFolders
                                   )
-                                : intl.formatMessage(
-                                    messages.selectRootFolder
-                                  )}
+                                : intl.formatMessage(messages.selectRootFolder)}
                             </option>
                             {testResponse.rootFolders.length > 0 &&
                               testResponse.rootFolders.map((folder) => (
@@ -673,7 +669,10 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
                       </div>
                     </div>
                     <div className="form-row">
-                      <label htmlFor="minimumAvailability" className="text-label">
+                      <label
+                        htmlFor="minimumAvailability"
+                        className="text-label"
+                      >
                         {intl.formatMessage(messages.minimumAvailability)}
                         <span className="label-required">*</span>
                       </label>
@@ -826,7 +825,10 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
                 {values.isAnime && (
                   <>
                     <div className="form-row">
-                      <label htmlFor="activeAnimeProfileId" className="text-label">
+                      <label
+                        htmlFor="activeAnimeProfileId"
+                        className="text-label"
+                      >
                         Anime Quality Profile
                       </label>
                       <div className="form-input-area">
@@ -857,7 +859,10 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
                       </div>
                     </div>
                     <div className="form-row">
-                      <label htmlFor="activeAnimeDirectory" className="text-label">
+                      <label
+                        htmlFor="activeAnimeDirectory"
+                        className="text-label"
+                      >
                         Anime Root Folder
                       </label>
                       <div className="form-input-area">
@@ -927,7 +932,9 @@ const RadarrModal = ({ onClose, radarr, onSave }: RadarrModalProps) => {
                                       label: foundTag.label,
                                     };
                                   })
-                                  .filter((option) => option !== undefined) as OptionType[])
+                                  .filter(
+                                    (option) => option !== undefined
+                                  ) as OptionType[])
                           }
                           onChange={(value) => {
                             setFieldValue(

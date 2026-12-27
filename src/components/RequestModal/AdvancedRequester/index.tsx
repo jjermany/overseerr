@@ -165,9 +165,7 @@ const AdvancedRequester = ({
     if (!defaultServer && isAnime) {
       defaultServer = data?.find(
         (server) =>
-          server.isDefault &&
-          is4k === server.is4k &&
-          !(server.isAnime ?? false)
+          server.isDefault && is4k === server.is4k && !(server.isAnime ?? false)
       );
     }
 

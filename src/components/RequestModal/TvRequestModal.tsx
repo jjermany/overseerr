@@ -288,10 +288,7 @@ const TvRequestModal = ({
       )
       .map((season) => season.seasonNumber);
 
-    return sanitizeSeasonList([
-      ...requestedSeasons,
-      ...availableSeasons,
-    ]);
+    return sanitizeSeasonList([...requestedSeasons, ...availableSeasons]);
   };
 
   const isSelectedSeason = (seasonNumber: number): boolean =>
@@ -584,8 +581,7 @@ const TvRequestModal = ({
                     .filter(
                       (season) =>
                         season.episodeCount !== 0 &&
-                        (includeSpecialsInRequests ||
-                          season.seasonNumber !== 0)
+                        (includeSpecialsInRequests || season.seasonNumber !== 0)
                     )
                     .map((season) => {
                       const seasonRequest = getSeasonRequest(

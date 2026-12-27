@@ -6,7 +6,7 @@ module.exports = {
     commitTag: process.env.COMMIT_TAG || 'local',
   },
   images: {
-    domains: ['image.tmdb.org'],
+    remotePatterns: [{ protocol: 'https', hostname: 'image.tmdb.org' }],
   },
   webpack(config) {
     config.module.rules.push({

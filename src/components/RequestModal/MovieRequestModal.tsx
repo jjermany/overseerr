@@ -65,8 +65,8 @@ const MovieRequestModal = ({
     () =>
       !!(
         data?.genres?.some((genre) => genre.name === 'Animation') ||
-        data?.keywords?.some((keyword) =>
-          keyword.name?.toLowerCase() === 'anime'
+        data?.keywords?.some(
+          (keyword) => keyword.name?.toLowerCase() === 'anime'
         )
       ),
     [data]
