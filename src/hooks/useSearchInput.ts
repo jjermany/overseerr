@@ -34,10 +34,14 @@ const useSearchInput = (): SearchObject => {
   useEffect(() => {
     if (debouncedValue !== '' && searchOpen) {
       if (router.pathname.startsWith('/search')) {
+        // A new search always starts on the overview, not the full grid
+        const currentQuery = { ...router.query };
+        delete currentQuery.view;
+
         router.replace({
           pathname: router.pathname,
           query: {
-            ...router.query,
+            ...currentQuery,
             query: debouncedValue,
           },
         });

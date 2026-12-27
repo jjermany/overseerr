@@ -4169,6 +4169,50 @@ paths:
                         - $ref: '#/components/schemas/MovieResult'
                         - $ref: '#/components/schemas/TvResult'
                         - $ref: '#/components/schemas/PersonResult'
+  /search/related:
+    get:
+      summary: Find genres and keywords related to a search
+      description: Returns the genre and TMDB keywords that best match the search query, best match first. Used to show related titles alongside title matches.
+      tags:
+        - search
+      parameters:
+        - in: query
+          name: query
+          required: true
+          schema:
+            type: string
+            example: 'true crime'
+        - in: query
+          name: language
+          schema:
+            type: string
+            example: en
+      responses:
+        '200':
+          description: Results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                          enum: [keyword, genre]
+                        id:
+                          type: number
+                          example: 33722
+                        name:
+                          type: string
+                          example: 'true crime'
+                        movieGenreId:
+                          type: number
+                        tvGenreId:
+                          type: number
   /search/keyword:
     get:
       summary: Search for keywords
