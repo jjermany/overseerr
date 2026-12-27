@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:docs.seerr.dev)",
+      "WebSearch",
+      "WebFetch(domain:github.com)",
+      "Bash(mkdir -p \"C:/Users/jalon/.claude/projects/c--Users-jalon-OneDrive-Documents-Projects-overseerr/memory\" 2>/dev/null; echo done)"
+    ],
+    "additionalDirectories": [
+      "C:\\Users\\jalon\\.claude\\projects\\c--Users-jalon-OneDrive-Documents-Projects-overseerr\\memory"
+    ]
+  }
+}
