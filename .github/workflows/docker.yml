@@ -16,12 +16,6 @@ jobs:
       contents: read
       packages: write
 
-    env:
-      # Docker Hub is optional: set both secrets on the repo to also publish
-      # jermcee/overseerr there. Without them only GHCR is pushed.
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
-      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
-
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -36,27 +30,6 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Log in to Docker Hub
-        if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
-        uses: docker/login-action@v3
-        with:
-          username: ${{ env.DOCKERHUB_USERNAME }}
-          password: ${{ env.DOCKERHUB_TOKEN }}
-
-      - name: Work out image tags
-        id: tags
-        run: |
-          {
-            echo 'list<<EOF'
-            echo "ghcr.io/${{ github.repository_owner }}/overseerr:latest"
-            echo "ghcr.io/${{ github.repository_owner }}/overseerr:${{ github.sha }}"
-            if [ -n "$DOCKERHUB_USERNAME" ] && [ -n "$DOCKERHUB_TOKEN" ]; then
-              echo "jermcee/overseerr:latest"
-              echo "jermcee/overseerr:${{ github.sha }}"
-            fi
-            echo 'EOF'
-          } >> "$GITHUB_OUTPUT"
-
       - name: Build and push image
         uses: docker/build-push-action@v5
         with:
@@ -66,6 +39,8 @@ jobs:
           push: true
           build-args: |
             COMMIT_TAG=${{ github.sha }}
-          tags: ${{ steps.tags.outputs.list }}
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/overseerr:latest
+            ghcr.io/${{ github.repository_owner }}/overseerr:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
