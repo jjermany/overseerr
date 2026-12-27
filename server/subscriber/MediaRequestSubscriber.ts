@@ -15,10 +15,10 @@ import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import { MediaRequest } from '@server/entity/MediaRequest';
 import SeasonRequest from '@server/entity/SeasonRequest';
-import notificationManager, { Notification } from '@server/lib/notifications';
-import { getSettings } from '@server/lib/settings';
 import { hasAnimeKeyword } from '@server/lib/anime';
+import notificationManager, { Notification } from '@server/lib/notifications';
 import { selectDefaultRadarrServer } from '@server/lib/radarr';
+import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { isEqual, truncate } from 'lodash';
 import type {
@@ -29,6 +29,15 @@ import type {
   UpdateEvent,
 } from 'typeorm';
 import { EventSubscriber } from 'typeorm';
+
+// sendToRadarr/sendToSonarr run in the background and rethrow on failure;
+// an unhandled rejection there would take the whole server down.
+const logSendFailure = (e: Error): void => {
+  logger.error('Failed to send request to download service', {
+    label: 'Media Request',
+    errorMessage: e.message,
+  });
+};
 
 @EventSubscriber()
 export class MediaRequestSubscriber
@@ -195,9 +204,9 @@ export class MediaRequestSubscriber
 
         if (!radarrSettings) {
           logger.warn(
-            `There is no default ${
-              entity.is4k ? '4K ' : ''
-            }${isAnime ? 'anime ' : ''}Radarr server configured. Did you set any of your ${
+            `There is no default ${entity.is4k ? '4K ' : ''}${
+              isAnime ? 'anime ' : ''
+            }Radarr server configured. Did you set any of your ${
               entity.is4k ? '4K ' : ''
             }${isAnime ? 'anime ' : ''}Radarr servers as default?`,
             {
@@ -210,17 +219,54 @@ export class MediaRequestSubscriber
         }
 
         // Use anime settings if anime, otherwise use default
-        const profileId = isAnime
-          ? radarrSettings.activeAnimeProfileId || radarrSettings.activeProfileId
+        let profileId = isAnime
+          ? radarrSettings.activeAnimeProfileId ||
+            radarrSettings.activeProfileId
           : radarrSettings.activeProfileId;
 
-        const rootFolder = isAnime
-          ? radarrSettings.activeAnimeDirectory || radarrSettings.activeDirectory
+        let rootFolder = isAnime
+          ? radarrSettings.activeAnimeDirectory ||
+            radarrSettings.activeDirectory
           : radarrSettings.activeDirectory;
 
-        const tags = isAnime
-          ? radarrSettings.animeTags || radarrSettings.tags
-          : radarrSettings.tags;
+        // Copy, so the requester tag added below never leaks into settings
+        let tags = [
+          ...((isAnime
+            ? radarrSettings.animeTags || radarrSettings.tags
+            : radarrSettings.tags) ?? []),
+        ];
+
+        // Advanced request overrides win over the server defaults
+        if (entity.rootFolder && entity.rootFolder !== rootFolder) {
+          rootFolder = entity.rootFolder;
+          logger.info(`Request has an override root folder: ${rootFolder}`, {
+            label: 'Media Request',
+            requestId: entity.id,
+            mediaId: entity.media.id,
+          });
+        }
+
+        if (entity.profileId && entity.profileId !== profileId) {
+          profileId = entity.profileId;
+          logger.info(
+            `Request has an override quality profile ID: ${profileId}`,
+            {
+              label: 'Media Request',
+              requestId: entity.id,
+              mediaId: entity.media.id,
+            }
+          );
+        }
+
+        if (entity.tags && !isEqual(entity.tags, tags)) {
+          tags = [...entity.tags];
+          logger.info(`Request has override tags`, {
+            label: 'Media Request',
+            requestId: entity.id,
+            mediaId: entity.media.id,
+            tagIds: tags,
+          });
+        }
 
         const radarr = new RadarrAPI({
           apiKey: radarrSettings.apiKey,
@@ -746,8 +792,8 @@ export class MediaRequestSubscriber
       return;
     }
 
-    this.sendToRadarr(event.entity as MediaRequest);
-    this.sendToSonarr(event.entity as MediaRequest);
+    this.sendToRadarr(event.entity as MediaRequest).catch(logSendFailure);
+    this.sendToSonarr(event.entity as MediaRequest).catch(logSendFailure);
 
     this.updateParentStatus(event.entity as MediaRequest);
 
@@ -766,8 +812,8 @@ export class MediaRequestSubscriber
       return;
     }
 
-    this.sendToRadarr(event.entity as MediaRequest);
-    this.sendToSonarr(event.entity as MediaRequest);
+    this.sendToRadarr(event.entity as MediaRequest).catch(logSendFailure);
+    this.sendToSonarr(event.entity as MediaRequest).catch(logSendFailure);
 
     this.updateParentStatus(event.entity as MediaRequest);
   }

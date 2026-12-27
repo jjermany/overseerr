@@ -1,5 +1,5 @@
-import SonarrAPI from '@server/api/servarr/sonarr';
 import type { SonarrEpisode } from '@server/api/servarr/sonarr';
+import SonarrAPI from '@server/api/servarr/sonarr';
 import TheMovieDb from '@server/api/themoviedb';
 import {
   MediaRequestStatus,
@@ -40,17 +40,15 @@ export class MediaSubscriber implements EntitySubscriberInterface<Media> {
     }
   }
 
-  private async notifyRequestCaughtUp(
-    request: MediaRequest,
-    is4k: boolean
-  ) {
+  private async notifyRequestCaughtUp(request: MediaRequest, is4k: boolean) {
     if (request.partialAvailabilityNotified) {
       return;
     }
 
     const media = request.media;
     const serviceId = media[is4k ? 'serviceId4k' : 'serviceId'];
-    const externalServiceId = media[is4k ? 'externalServiceId4k' : 'externalServiceId'];
+    const externalServiceId =
+      media[is4k ? 'externalServiceId4k' : 'externalServiceId'];
 
     if (serviceId === null || serviceId === undefined) {
       return;
@@ -191,9 +189,17 @@ export class MediaSubscriber implements EntitySubscriberInterface<Media> {
         request,
       });
 
-      const requestRepository = getRepository(MediaRequest);
+      // Only the flag changes. Saving the entity would run the request
+      // subscriber again, re-sending the approval notification and the
+      // request to Sonarr.
       request.partialAvailabilityNotified = true;
-      await requestRepository.save(request);
+      await getRepository(MediaRequest)
+        .createQueryBuilder()
+        .update(MediaRequest)
+        .set({ partialAvailabilityNotified: true })
+        .where('id = :id', { id: request.id })
+        .callListeners(false)
+        .execute();
     } catch (e) {
       logger.error('Unable to send catch-up notification', {
         label: 'Notifications',
@@ -336,8 +342,11 @@ export class MediaSubscriber implements EntitySubscriberInterface<Media> {
     ];
 
     const seasonStatusCheck = (is4k: boolean) => {
-      return event.entity?.seasons?.some((season: Season, index: number) => {
-        const previousSeason = event.databaseEntity.seasons[index];
+      return event.entity?.seasons?.some((season: Season) => {
+        // Match by season number: the two lists are not in the same order
+        const previousSeason = event.databaseEntity.seasons.find(
+          (dbSeason) => dbSeason.seasonNumber === season.seasonNumber
+        );
 
         return (
           season[is4k ? 'status4k' : 'status'] !==

@@ -162,6 +162,8 @@ class ServarrBase<QueueItemAppendT> extends ExternalAPI {
         {
           params: {
             includeEpisode: true,
+            // The default page is 10 items, which hides most of a season grab
+            pageSize: 1000,
           },
         }
       );

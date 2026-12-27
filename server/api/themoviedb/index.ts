@@ -1,5 +1,6 @@
 import ExternalAPI from '@server/api/externalapi';
 import cacheManager from '@server/lib/cache';
+import type { AxiosRequestConfig } from 'axios';
 import { sortBy } from 'lodash';
 import type {
   TmdbCollection,
@@ -97,6 +98,8 @@ interface DiscoverTvOptions {
   watchProviders?: string;
 }
 
+const TMDB_DEFAULT_TTL = 3600;
+
 class TheMovieDb extends ExternalAPI {
   private region?: string;
   private originalLanguage?: string;
@@ -119,6 +122,19 @@ class TheMovieDb extends ExternalAPI {
     );
     this.region = region;
     this.originalLanguage = originalLanguage;
+  }
+
+  /**
+   * Browse, search and recommendation results change slowly. Keep them for an
+   * hour unless a call asks for something else, instead of the five-minute
+   * default that made every return visit to a page hit TMDB again.
+   */
+  protected get<T>(
+    endpoint: string,
+    config?: AxiosRequestConfig,
+    ttl?: number
+  ): Promise<T> {
+    return super.get<T>(endpoint, config, ttl ?? TMDB_DEFAULT_TTL);
   }
 
   public searchMulti = async ({
