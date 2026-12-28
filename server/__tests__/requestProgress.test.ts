@@ -133,13 +133,39 @@ const cases: TestCase[] = [
         missing: 1,
         upcoming: 2,
       });
-      assert.equal(result.percent, 50);
+      // Two ready plus 62% of a third, out of four aired
+      assert.equal(result.percent, 65.5);
       assert.deepEqual(
         result.items.map((i) => `${i.episodeNumber}:${i.state}`),
         ['3:downloading', '4:missing', '5:upcoming']
       );
       assert.equal(result.items[0].percent, 62);
       assert.equal(result.nextAirDate, new Date(NOW + 6 * DAY).toISOString());
+    },
+  },
+  {
+    name: 'percent keeps one decimal so large downloads visibly move',
+    run: () => {
+      const movie = buildMovieProgress({
+        available: false,
+        queue: [queueItem({ size: 40000, sizeLeft: 30050 })],
+      });
+
+      assert.equal(movie.percent, 24.9);
+
+      const series = buildSeriesProgress({
+        requestedSeasons: [1],
+        now: NOW,
+        episodes: [ep(1, 1, 14, false), ep(1, 2, 7, false), ep(1, 3, 1, false)],
+        queue: [
+          queued(1, 1, { trackedDownloadState: 'importing' }),
+          queued(1, 2, { size: 1000, sizeLeft: 500 }),
+        ],
+      });
+
+      // (1 importing + 0.5 downloading) of 3 aired, none in the library yet
+      assert.equal(series.percent, 50);
+      assert.equal(series.episodes?.ready, 0);
     },
   },
   {

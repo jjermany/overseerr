@@ -6,6 +6,7 @@ import {
 } from '@server/constants/media';
 import type { MediaRequest } from '@server/entity/MediaRequest';
 import type { DownloadingItem } from '@server/lib/downloadtracker';
+import downloadTracker from '@server/lib/downloadtracker';
 import { getSettings } from '@server/lib/settings';
 import { getEpisodeAirDate } from '@server/subscriber/sonarrEpisodeDate';
 
@@ -37,7 +38,10 @@ export interface EpisodeProgress {
 
 export interface RequestProgress {
   stage: ProgressStage;
-  /** 0-100, or null when there is nothing to measure yet */
+  /**
+   * 0-100 to one decimal place, or null when there is nothing to measure yet.
+   * For a series, episodes that are part-way downloaded count for that part.
+   */
   percent: number | null;
   estimatedCompletionTime?: string;
   episodes?: {
@@ -90,12 +94,13 @@ const queueItemState = (item: DownloadingItem): ActiveState => {
   return 'downloading';
 };
 
+/** One decimal place, so a large download still visibly moves between polls */
+const roundPercent = (value: number): number =>
+  Math.min(100, Math.max(0, Math.round(value * 10) / 10));
+
 const queueItemPercent = (item: DownloadingItem): number =>
   item.size > 0
-    ? Math.min(
-        100,
-        Math.max(0, Math.round(((item.size - item.sizeLeft) / item.size) * 100))
-      )
+    ? roundPercent(((item.size - item.sizeLeft) / item.size) * 100)
     : 0;
 
 const isoDate = (value?: Date | string | number | null): string | undefined => {
@@ -186,6 +191,8 @@ export const buildSeriesProgress = ({
     upcoming: 0,
   };
   const active: EpisodeProgress[] = [];
+  // Episodes' worth of download already done by the ones still in the queue
+  let partial = 0;
   const missing: EpisodeProgress[] = [];
   const upcoming: EpisodeProgress[] = [];
 
@@ -210,13 +217,15 @@ export const buildSeriesProgress = ({
 
     if (queued) {
       const state = queueItemState(queued);
+      const percent = state === 'importing' ? 100 : queueItemPercent(queued);
 
       counts.downloading += 1;
       counts.aired += 1;
+      partial += percent / 100;
       active.push({
         ...base,
         state,
-        percent: state === 'importing' ? 100 : queueItemPercent(queued),
+        percent,
         estimatedCompletionTime:
           state === 'downloading'
             ? isoDate(queued.estimatedCompletionTime)
@@ -256,7 +265,9 @@ export const buildSeriesProgress = ({
   return {
     stage,
     percent:
-      counts.aired > 0 ? Math.round((counts.ready / counts.aired) * 100) : null,
+      counts.aired > 0
+        ? roundPercent(((counts.ready + partial) / counts.aired) * 100)
+        : null,
     episodes: counts,
     items: [
       ...active,
@@ -270,15 +281,22 @@ export const buildSeriesProgress = ({
   };
 };
 
-const EPISODE_CACHE_MS = 60 * 1000;
+/**
+ * While somebody has a request's progress open, the download queue and the
+ * episode list are re-read from Radarr/Sonarr at most this often, however
+ * many people are watching. Nobody watching means no extra calls.
+ */
+export const LIVE_REFRESH_MS = 5 * 1000;
+
+const EPISODE_CACHE_MS = LIVE_REFRESH_MS;
 const episodeCache = new Map<
   string,
   { fetchedAt: number; episodes: Promise<ProgressEpisode[]> }
 >();
 
 /**
- * Episode lists are fetched from Sonarr at most once a minute per series, no
- * matter how many people have the request open.
+ * Episode lists are fetched from Sonarr at most once per LIVE_REFRESH_MS per
+ * series, no matter how many people have the request open.
  */
 const getSeriesEpisodes = (
   serverId: number,
@@ -307,7 +325,7 @@ const getSeriesEpisodes = (
   const episodes = sonarr.getEpisodesBySeriesId(seriesId);
 
   episodeCache.set(key, { fetchedAt: Date.now(), episodes });
-  // A failed fetch must not be served from the cache for the next minute
+  // A failed fetch must not be served from the cache
   episodes.catch(() => episodeCache.delete(key));
 
   return episodes;
@@ -330,30 +348,42 @@ export const getRequestProgress = async (
 
   const media = request.media;
   const is4k = request.is4k;
-  const queue = (is4k ? media.downloadStatus4k : media.downloadStatus) ?? [];
   const available =
     media[is4k ? 'status4k' : 'status'] === MediaStatus.AVAILABLE;
-
-  if (request.type === MediaType.MOVIE) {
-    return buildMovieProgress({ available, queue });
-  }
-
   const serverId = media[is4k ? 'serviceId4k' : 'serviceId'];
-  const seriesId = media[is4k ? 'externalServiceId4k' : 'externalServiceId'];
+  const externalId = media[is4k ? 'externalServiceId4k' : 'externalServiceId'];
 
   if (
     serverId === null ||
     serverId === undefined ||
-    seriesId === null ||
-    seriesId === undefined
+    externalId === null ||
+    externalId === undefined
   ) {
-    // Not handed to Sonarr yet, or Sonarr has not been scanned since
+    // Not handed to Radarr/Sonarr yet, or it has not been scanned since
     return available
       ? { stage: 'available', percent: 100, items: [] }
       : { stage: 'searching', percent: null, items: [] };
   }
 
-  const episodes = await getSeriesEpisodes(serverId, seriesId);
+  // The queue on the media entity is as old as the last scheduled sync, so
+  // read it again now that somebody is looking
+  if (!available) {
+    await downloadTracker.refreshServer(
+      request.type,
+      serverId,
+      LIVE_REFRESH_MS
+    );
+  }
+
+  if (request.type === MediaType.MOVIE) {
+    return buildMovieProgress({
+      available,
+      queue: downloadTracker.getMovieProgress(serverId, externalId),
+    });
+  }
+
+  const queue = downloadTracker.getSeriesProgress(serverId, externalId);
+  const episodes = await getSeriesEpisodes(serverId, externalId);
 
   return buildSeriesProgress({
     requestedSeasons: request.seasons.map((season) => season.seasonNumber),

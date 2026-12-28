@@ -32,8 +32,10 @@ interface RequestProgressProps {
   compact?: boolean;
 }
 
-const ACTIVE_REFRESH_MS = 15000;
-const IDLE_REFRESH_MS = 60000;
+// Matches how often the server re-reads the download queue for a watcher
+const ACTIVE_REFRESH_MS = 5000;
+// Nothing is moving yet, but this is what notices a download starting
+const IDLE_REFRESH_MS = 15000;
 
 const stageColor: Partial<Record<ProgressStage, string>> = {
   searching: 'text-gray-300',
@@ -42,6 +44,10 @@ const stageColor: Partial<Record<ProgressStage, string>> = {
   stalled: 'text-yellow-400',
   waiting: 'text-gray-300',
 };
+
+/** One decimal while in flight, so every refresh shows a change */
+const formatPercent = (value: number): string =>
+  value >= 100 ? '100' : value.toFixed(1);
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 
@@ -105,7 +111,7 @@ const RequestProgress = ({
         return (
           <>
             {intl.formatMessage(messages.percentdone, {
-              percent: episode.percent ?? 0,
+              percent: formatPercent(episode.percent ?? 0),
             })}
             <TimeLeft at={episode.estimatedCompletionTime} />
           </>
@@ -143,7 +149,7 @@ const RequestProgress = ({
           ) : data.percent !== null ? (
             <>
               {intl.formatMessage(messages.percentdone, {
-                percent: data.percent,
+                percent: formatPercent(data.percent),
               })}
               <TimeLeft at={data.estimatedCompletionTime} />
             </>
@@ -156,17 +162,24 @@ const RequestProgress = ({
         aria-label={intl.formatMessage(messages.progresslabel)}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={data.percent ?? undefined}
+        aria-valuenow={
+          data.percent === null ? undefined : Math.round(data.percent)
+        }
         aria-valuetext={stageLabel}
       >
         {data.percent === null ? (
           <div className="h-full w-full animate-pulse bg-gray-500" />
         ) : (
           <div
-            className={`h-full rounded-full transition-all duration-500 ${
+            className={`h-full rounded-full ${
               data.stage === 'stalled' ? 'bg-yellow-500' : 'bg-indigo-500'
             }`}
-            style={{ width: `${data.percent}%` }}
+            // Glide to each new value over one refresh, so the bar keeps
+            // moving instead of jumping every few seconds
+            style={{
+              width: `${data.percent}%`,
+              transition: `width ${ACTIVE_REFRESH_MS}ms linear`,
+            }}
           />
         )}
       </div>

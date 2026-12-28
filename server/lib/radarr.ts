@@ -27,9 +27,7 @@ export const selectDefaultRadarrServer = (
 
   return radarrServers.find(
     (server) =>
-      server.isDefault &&
-      server.is4k === is4k &&
-      !(server.isAnime ?? false)
+      server.isDefault && server.is4k === is4k && !(server.isAnime ?? false)
   );
 };
 

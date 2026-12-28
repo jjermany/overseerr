@@ -5352,6 +5352,8 @@ paths:
       description: |
         Returns the stage a request is in, how far along it is and, for series, which episodes are still outstanding. Returns null for requests that are not being worked on.
 
+        Calling this re-reads the download queue from Radarr/Sonarr if the copy held is more than five seconds old, so it is safe to poll every five seconds.
+
         Visible to the requester and to users with the `MANAGE_REQUESTS` or `REQUEST_VIEW` permission.
       tags:
         - request

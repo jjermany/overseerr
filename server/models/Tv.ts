@@ -21,9 +21,9 @@ import {
   mapAggregateCast,
   mapCrew,
   mapExternalIds,
+  mapMediaInfo,
   mapVideos,
   mapWatchProviders,
-  mapMediaInfo,
 } from './common';
 import type { Video } from './Movie';
 
