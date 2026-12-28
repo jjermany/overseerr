@@ -7,12 +7,12 @@ import ErrorCard from '@app/components/TitleCard/ErrorCard';
 import Placeholder from '@app/components/TitleCard/Placeholder';
 import { useIsTouch } from '@app/hooks/useIsTouch';
 import { Permission, useUser } from '@app/hooks/useUser';
-import useWatched from '@app/hooks/useWatched';
+import useWatched, { watchedPercent } from '@app/hooks/useWatched';
 import globalMessages from '@app/i18n/globalMessages';
 import { withProperties } from '@app/utils/typeHelpers';
 import { Transition } from '@headlessui/react';
+import { EyeIcon } from '@heroicons/react/20/solid';
 import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
-import { CheckIcon, PlayIcon } from '@heroicons/react/24/solid';
 import { MediaStatus } from '@server/constants/media';
 import type { MediaType } from '@server/models/Search';
 import Link from 'next/link';
@@ -21,6 +21,7 @@ import { defineMessages, useIntl } from 'react-intl';
 
 const messages = defineMessages({
   watched: 'Watched',
+  watchedprogress: 'Watched {watched} of {aired} episodes',
   watchedpartial: 'Started watching',
 });
 
@@ -51,8 +52,8 @@ const TitleCard = ({
   const isTouch = useIsTouch();
   const intl = useIntl();
   const { hasPermission } = useUser();
-  const { getWatchedState } = useWatched();
-  const watchedState = getWatchedState(id, mediaType);
+  const { getWatched } = useWatched();
+  const watched = getWatched(id, mediaType);
   const [isUpdating, setIsUpdating] = useState(false);
   const [currentStatus, setCurrentStatus] = useState(status);
   const [showDetail, setShowDetail] = useState(false);
@@ -161,25 +162,14 @@ const TitleCard = ({
               </div>
             </div>
             <div className="pointer-events-none z-40 flex items-center space-x-1">
-              {watchedState && (
+              {watched?.state === 'watched' && (
                 <div
-                  className={`flex h-4 w-4 items-center justify-center rounded-full border shadow-md sm:h-5 sm:w-5 ${
-                    watchedState === 'watched'
-                      ? 'border-gray-200 bg-gray-100 text-gray-900'
-                      : 'border-gray-400 bg-gray-900 bg-opacity-80 text-gray-100'
-                  }`}
-                  title={intl.formatMessage(
-                    watchedState === 'watched'
-                      ? messages.watched
-                      : messages.watchedpartial
-                  )}
-                  data-testid={`title-card-${watchedState}`}
+                  className="flex h-4 w-4 items-center justify-center rounded-full border border-gray-300 bg-gray-100 bg-opacity-90 text-gray-800 shadow-md sm:h-5 sm:w-5"
+                  role="img"
+                  aria-label={intl.formatMessage(messages.watched)}
+                  data-testid="title-card-watched"
                 >
-                  {watchedState === 'watched' ? (
-                    <CheckIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-                  ) : (
-                    <PlayIcon className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
-                  )}
+                  <EyeIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                 </div>
               )}
               {currentStatus && currentStatus !== MediaStatus.UNKNOWN && (
@@ -191,6 +181,26 @@ const TitleCard = ({
               )}
             </div>
           </div>
+          {watched?.state === 'partial' && !showDetail && (
+            <div
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-40 h-1.5 bg-gray-900 bg-opacity-80"
+              role="img"
+              aria-label={
+                watched.aired
+                  ? intl.formatMessage(messages.watchedprogress, {
+                      watched: watched.watched,
+                      aired: watched.aired,
+                    })
+                  : intl.formatMessage(messages.watchedpartial)
+              }
+              data-testid="title-card-partial"
+            >
+              <div
+                className="h-full rounded-r-full bg-indigo-500"
+                style={{ width: `${watchedPercent(watched)}%` }}
+              />
+            </div>
+          )}
           <Transition
             as={Fragment}
             show={isUpdating}

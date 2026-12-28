@@ -10,7 +10,8 @@ export interface MediaResultsResponse extends PaginatedResponse {
 export interface UserWatchedResponse {
   movies: number[];
   series: number[];
-  seriesPartial: number[];
+  /** Series the user has started, with episodes watched out of those aired */
+  seriesPartial: { tmdbId: number; watched: number; aired: number | null }[];
 }
 
 export interface MediaWatchDataResponse {

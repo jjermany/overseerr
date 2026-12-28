@@ -158,6 +158,7 @@ const isConfigured = (): boolean => {
 class TracearrSync {
   private isRunning = false;
   private lastUnmatchedRetry = 0;
+  private lastFullFetch = 0;
 
   public running(): boolean {
     return this.isRunning;
@@ -202,10 +203,18 @@ class TracearrSync {
     const repository = getRepository(WatchHistory);
     const tracearr = new TracearrAPI(getSettings().tracearr);
 
-    const latest = await repository.findOne({
-      where: {},
-      order: { startedAt: 'DESC' },
-    });
+    // Everything is fetched once a day, and until a full pass has finished.
+    // Tracearr lists newest plays first, so an interrupted first run would
+    // otherwise leave older history behind for good, and plays imported into
+    // Tracearr later would never arrive.
+    const fullFetch = Date.now() - this.lastFullFetch > DAY;
+
+    const latest = fullFetch
+      ? null
+      : await repository.findOne({
+          where: {},
+          order: { startedAt: 'DESC' },
+        });
 
     // A day of overlap covers time zone differences and plays that were
     // still in progress during the previous run.
@@ -254,12 +263,24 @@ class TracearrSync {
       }
     }
 
+    if (fullFetch) {
+      this.lastFullFetch = Date.now();
+    }
+
     return newIds;
   }
 
   private async matchPlays(newIds: number[], report: SyncReport) {
     const repository = getRepository(WatchHistory);
     const retryOld = Date.now() - this.lastUnmatchedRetry > DAY;
+
+    if (retryOld) {
+      // A title cleared from Overseerr and scanned again gets a new row, so
+      // plays pointing at the old one go back to unmatched and are retried.
+      await repository.query(
+        `UPDATE "watch_history" SET "mediaId" = NULL WHERE "mediaId" IS NOT NULL AND "mediaId" NOT IN (SELECT "id" FROM "media")`
+      );
+    }
 
     const plays = retryOld
       ? await repository.find({ where: { mediaId: IsNull() } })
@@ -637,7 +658,11 @@ export const getUserWatched = async (
     ) {
       response.series.push(Number(row.tmdbId));
     } else {
-      response.seriesPartial.push(Number(row.tmdbId));
+      response.seriesPartial.push({
+        tmdbId: Number(row.tmdbId),
+        watched: Number(row.episodes),
+        aired: row.airedEpisodes ? Number(row.airedEpisodes) : null,
+      });
     }
   }
 

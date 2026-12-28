@@ -252,11 +252,13 @@ settingsRoutes.get('/tracearr', (_req, res) => {
 settingsRoutes.post('/tracearr', async (req, res, next) => {
   const settings = getSettings();
 
-  Object.assign(settings.tracearr, req.body);
+  // Test the new values before keeping them, so a failed save cannot leave
+  // the sync job running against settings that were never accepted.
+  const updated = { ...settings.tracearr, ...req.body };
 
-  if (settings.tracearr.hostname) {
+  if (updated.hostname) {
     try {
-      const health = await new TracearrAPI(settings.tracearr).getHealth();
+      const health = await new TracearrAPI(updated).getHealth();
 
       if (health?.status !== 'ok') {
         throw new Error('Tracearr did not report a healthy status');
@@ -273,6 +275,7 @@ settingsRoutes.post('/tracearr', async (req, res, next) => {
     }
   }
 
+  settings.tracearr = updated;
   settings.save();
 
   if (settings.tracearr.hostname) {
