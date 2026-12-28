@@ -10,9 +10,7 @@ type TestCase = {
   run: () => void;
 };
 
-const createRadarr = (
-  overrides: Partial<RadarrSettings>
-): RadarrSettings => ({
+const createRadarr = (overrides: Partial<RadarrSettings>): RadarrSettings => ({
   id: 1,
   name: 'Radarr',
   hostname: 'localhost',
@@ -99,7 +97,9 @@ for (const testCase of cases) {
     failed = true;
     process.stderr.write(`✗ ${testCase.name}\n`);
     process.stderr.write(
-      `${error instanceof Error ? error.stack ?? error.message : String(error)}\n`
+      `${
+        error instanceof Error ? error.stack ?? error.message : String(error)
+      }\n`
     );
   }
 }

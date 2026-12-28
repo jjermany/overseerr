@@ -17,9 +17,9 @@ import {
   mapCast,
   mapCrew,
   mapExternalIds,
+  mapMediaInfo,
   mapVideos,
   mapWatchProviders,
-  mapMediaInfo,
 } from './common';
 
 export interface Video {
