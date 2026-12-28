@@ -35,13 +35,12 @@ export interface PlexSettings {
   webAppUrl?: string;
 }
 
-export interface TautulliSettings {
+export interface TracearrSettings {
   hostname?: string;
   port?: number;
   useSsl?: boolean;
   urlBase?: string;
   apiKey?: string;
-  externalUrl?: string;
 }
 
 export interface DVRSettings {
@@ -262,7 +261,8 @@ export type JobId =
   | 'download-sync'
   | 'download-sync-reset'
   | 'image-cache-cleanup'
-  | 'availability-sync';
+  | 'availability-sync'
+  | 'tracearr-sync';
 
 interface AllSettings {
   clientId: string;
@@ -271,7 +271,7 @@ interface AllSettings {
   vapidPrivate: string;
   main: MainSettings;
   plex: PlexSettings;
-  tautulli: TautulliSettings;
+  tracearr: TracearrSettings;
   radarr: RadarrSettings[];
   sonarr: SonarrSettings[];
   public: PublicSettings;
@@ -319,7 +319,7 @@ class Settings {
         useSsl: false,
         libraries: [],
       },
-      tautulli: {},
+      tracearr: {},
       radarr: [],
       sonarr: [],
       public: {
@@ -441,6 +441,9 @@ class Settings {
         'image-cache-cleanup': {
           schedule: '0 0 5 * * *',
         },
+        'tracearr-sync': {
+          schedule: '0 */15 * * * *',
+        },
       },
     };
     if (initialSettings) {
@@ -468,12 +471,12 @@ class Settings {
     this.data.plex = data;
   }
 
-  get tautulli(): TautulliSettings {
-    return this.data.tautulli;
+  get tracearr(): TracearrSettings {
+    return this.data.tracearr;
   }
 
-  set tautulli(data: TautulliSettings) {
-    this.data.tautulli = data;
+  set tracearr(data: TracearrSettings) {
+    this.data.tracearr = data;
   }
 
   get radarr(): RadarrSettings[] {
@@ -619,6 +622,8 @@ class Settings {
 
     if (data) {
       this.data = merge(this.data, JSON.parse(data));
+      // The Tautulli integration was replaced by Tracearr
+      delete (this.data as { tautulli?: unknown }).tautulli;
       this.save();
     }
     return this;

@@ -1,13 +1,11 @@
 import PlexTvAPI from '@server/api/plextv';
-import TautulliAPI from '@server/api/tautulli';
-import { MediaType } from '@server/constants/media';
 import { UserType } from '@server/constants/user';
 import { getRepository } from '@server/datasource';
-import Media from '@server/entity/Media';
 import { MediaRequest } from '@server/entity/MediaRequest';
 import { User } from '@server/entity/User';
 import { UserPushSubscription } from '@server/entity/UserPushSubscription';
 import type { WatchlistResponse } from '@server/interfaces/api/discoverInterfaces';
+import type { UserWatchedResponse } from '@server/interfaces/api/mediaInterfaces';
 import type {
   QuotaResponse,
   UserRequestsResponse,
@@ -16,12 +14,16 @@ import type {
 } from '@server/interfaces/api/userInterfaces';
 import { hasPermission, Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
+import {
+  getUserWatchData,
+  getUserWatched,
+  tracearrConfigured,
+} from '@server/lib/watchHistory';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
 import type { RequestHandler } from 'express';
 import { Router } from 'express';
 import gravatarUrl from 'gravatar-url';
-import { findIndex, sortBy } from 'lodash';
 import { In } from 'typeorm';
 import userSettingsRoutes from './usersettings';
 
@@ -620,86 +622,20 @@ router.get<{ id: string }, UserWatchDataResponse>(
       });
     }
 
-    const settings = getSettings().tautulli;
-
-    if (!settings.hostname || !settings.port || !settings.apiKey) {
+    if (!tracearrConfigured()) {
       return next({
         status: 404,
-        message: 'Tautulli API not configured.',
+        message: 'Tracearr API not configured.',
       });
     }
 
     try {
       const user = await getRepository(User).findOneOrFail({
         where: { id: Number(req.params.id) },
-        select: { id: true, plexId: true },
+        select: { id: true, plexUsername: true },
       });
 
-      const tautulli = new TautulliAPI(settings);
-
-      const watchStats = await tautulli.getUserWatchStats(user);
-      const watchHistory = await tautulli.getUserWatchHistory(user);
-
-      const recentlyWatched = sortBy(
-        await getRepository(Media).find({
-          where: [
-            {
-              mediaType: MediaType.MOVIE,
-              ratingKey: In(
-                watchHistory
-                  .filter((record) => record.media_type === 'movie')
-                  .map((record) => record.rating_key)
-              ),
-            },
-            {
-              mediaType: MediaType.MOVIE,
-              ratingKey4k: In(
-                watchHistory
-                  .filter((record) => record.media_type === 'movie')
-                  .map((record) => record.rating_key)
-              ),
-            },
-            {
-              mediaType: MediaType.TV,
-              ratingKey: In(
-                watchHistory
-                  .filter((record) => record.media_type === 'episode')
-                  .map((record) => record.grandparent_rating_key)
-              ),
-            },
-            {
-              mediaType: MediaType.TV,
-              ratingKey4k: In(
-                watchHistory
-                  .filter((record) => record.media_type === 'episode')
-                  .map((record) => record.grandparent_rating_key)
-              ),
-            },
-          ],
-        }),
-        [
-          (media) =>
-            findIndex(
-              watchHistory,
-              (record) =>
-                (!!media.ratingKey &&
-                  parseInt(media.ratingKey) ===
-                    (record.media_type === 'movie'
-                      ? record.rating_key
-                      : record.grandparent_rating_key)) ||
-                (!!media.ratingKey4k &&
-                  parseInt(media.ratingKey4k) ===
-                    (record.media_type === 'movie'
-                      ? record.rating_key
-                      : record.grandparent_rating_key))
-            ),
-        ]
-      );
-
-      return res.status(200).json({
-        recentlyWatched,
-        playCount: watchStats.total_plays,
-      });
+      return res.status(200).json(await getUserWatchData(user));
     } catch (e) {
       logger.error('Something went wrong fetching user watch data', {
         label: 'API',
@@ -710,6 +646,36 @@ router.get<{ id: string }, UserWatchDataResponse>(
         status: 500,
         message: 'Failed to fetch user watch data.',
       });
+    }
+  }
+);
+
+router.get<{ id: string }, UserWatchedResponse>(
+  '/:id/watched',
+  async (req, res, next) => {
+    if (Number(req.params.id) !== req.user?.id) {
+      return next({
+        status: 403,
+        message:
+          "You do not have permission to view this user's watched media.",
+      });
+    }
+
+    try {
+      return res
+        .status(200)
+        .json(
+          tracearrConfigured()
+            ? await getUserWatched(req.user)
+            : { movies: [], series: [], seriesPartial: [] }
+        );
+    } catch (e) {
+      logger.error('Something went wrong fetching watched media', {
+        label: 'API',
+        errorMessage: e.message,
+        userId: req.params.id,
+      });
+      next({ status: 500, message: 'Failed to fetch watched media.' });
     }
   }
 );

@@ -14,7 +14,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/solid';
 import type { PlexDevice } from '@server/interfaces/api/plexInterfaces';
-import type { PlexSettings, TautulliSettings } from '@server/lib/settings';
+import type { PlexSettings, TracearrSettings } from '@server/lib/settings';
 import axios from 'axios';
 import { Field, Formik } from 'formik';
 import { orderBy } from 'lodash';
@@ -65,20 +65,19 @@ const messages = defineMessages({
   webAppUrl: '<WebAppLink>Web App</WebAppLink> URL',
   webAppUrlTip:
     'Optionally direct users to the web app on your server instead of the "hosted" web app',
-  tautulliSettings: 'Tautulli Settings',
-  tautulliSettingsDescription:
-    'Optionally configure the settings for your Tautulli server. Overseerr fetches watch history data for your Plex media from Tautulli.',
+  tracearrSettings: 'Tracearr Settings',
+  tracearrSettingsDescription:
+    'Optionally connect your Tracearr server. Overseerr copies watch history from Tracearr to show play counts, recently watched titles, and watched marks on posters.',
   urlBase: 'URL Base',
-  tautulliApiKey: 'API Key',
-  externalUrl: 'External URL',
+  tracearrApiKey: 'API Key',
   validationApiKey: 'You must provide an API key',
   validationUrl: 'You must provide a valid URL',
   validationUrlTrailingSlash: 'URL must not end in a trailing slash',
   validationUrlBaseLeadingSlash: 'URL base must have a leading slash',
   validationUrlBaseTrailingSlash: 'URL base must not end in a trailing slash',
-  toastTautulliSettingsSuccess: 'Tautulli settings saved successfully!',
-  toastTautulliSettingsFailure:
-    'Something went wrong while saving Tautulli settings.',
+  toastTracearrSettingsSuccess: 'Tracearr settings saved successfully!',
+  toastTracearrSettingsFailure:
+    'Something went wrong while saving Tracearr settings.',
 });
 
 interface Library {
@@ -120,8 +119,8 @@ const SettingsPlex = ({ onComplete }: SettingsPlexProps) => {
     error,
     mutate: revalidate,
   } = useSWR<PlexSettings>('/api/v1/settings/plex');
-  const { data: dataTautulli, mutate: revalidateTautulli } =
-    useSWR<TautulliSettings>('/api/v1/settings/tautulli');
+  const { data: dataTracearr, mutate: revalidateTracearr } =
+    useSWR<TracearrSettings>('/api/v1/settings/tracearr');
   const { data: dataSync, mutate: revalidateSync } = useSWR<SyncStatus>(
     '/api/v1/settings/plex/sync',
     {
@@ -147,10 +146,10 @@ const SettingsPlex = ({ onComplete }: SettingsPlexProps) => {
       .url(intl.formatMessage(messages.validationUrl)),
   });
 
-  const TautulliSettingsSchema = Yup.object().shape(
+  const TracearrSettingsSchema = Yup.object().shape(
     {
-      tautulliHostname: Yup.string()
-        .when(['tautulliPort', 'tautulliApiKey'], {
+      tracearrHostname: Yup.string()
+        .when(['tracearrPort', 'tracearrApiKey'], {
           is: (value: unknown) => !!value,
           then: Yup.string()
             .nullable()
@@ -161,7 +160,7 @@ const SettingsPlex = ({ onComplete }: SettingsPlexProps) => {
           /^(([a-z]|\d|_|[\u00A0-\uD7FF\uF900-\uFDCF\uFDF0-\uFFEF])([a-z]|\d|-|\.|_|~|[\u00A0-\uD7FF\uF900-\uFDCF\uFDF0-\uFFEF])*)?([a-z]|\d|[\u00A0-\uD7FF\uF900-\uFDCF\uFDF0-\uFFEF])$/i,
           intl.formatMessage(messages.validationHostnameRequired)
         ),
-      tautulliPort: Yup.number().when(['tautulliHostname', 'tautulliApiKey'], {
+      tracearrPort: Yup.number().when(['tracearrHostname', 'tracearrApiKey'], {
         is: (value: unknown) => !!value,
         then: Yup.number()
           .typeError(intl.formatMessage(messages.validationPortRequired))
@@ -171,7 +170,7 @@ const SettingsPlex = ({ onComplete }: SettingsPlexProps) => {
           .typeError(intl.formatMessage(messages.validationPortRequired))
           .nullable(),
       }),
-      tautulliUrlBase: Yup.string()
+      tracearrUrlBase: Yup.string()
         .test(
           'leading-slash',
           intl.formatMessage(messages.validationUrlBaseLeadingSlash),
@@ -182,25 +181,18 @@ const SettingsPlex = ({ onComplete }: SettingsPlexProps) => {
           intl.formatMessage(messages.validationUrlBaseTrailingSlash),
           (value) => !value || !value.endsWith('/')
         ),
-      tautulliApiKey: Yup.string().when(['tautulliHostname', 'tautulliPort'], {
+      tracearrApiKey: Yup.string().when(['tracearrHostname', 'tracearrPort'], {
         is: (value: unknown) => !!value,
         then: Yup.string()
           .nullable()
           .required(intl.formatMessage(messages.validationApiKey)),
         otherwise: Yup.string().nullable(),
       }),
-      tautulliExternalUrl: Yup.string()
-        .url(intl.formatMessage(messages.validationUrl))
-        .test(
-          'no-trailing-slash',
-          intl.formatMessage(messages.validationUrlTrailingSlash),
-          (value) => !value || !value.endsWith('/')
-        ),
     },
     [
-      ['tautulliHostname', 'tautulliPort'],
-      ['tautulliHostname', 'tautulliApiKey'],
-      ['tautulliPort', 'tautulliApiKey'],
+      ['tracearrHostname', 'tracearrPort'],
+      ['tracearrHostname', 'tracearrApiKey'],
+      ['tracearrPort', 'tracearrApiKey'],
     ]
   );
 
@@ -326,7 +318,7 @@ const SettingsPlex = ({ onComplete }: SettingsPlexProps) => {
     revalidate();
   };
 
-  if ((!data || !dataTautulli) && !error) {
+  if ((!data || !dataTracearr) && !error) {
     return <LoadingSpinner />;
   }
   return (
@@ -729,35 +721,33 @@ const SettingsPlex = ({ onComplete }: SettingsPlexProps) => {
         <>
           <div className="mt-10 mb-6">
             <h3 className="heading">
-              {intl.formatMessage(messages.tautulliSettings)}
+              {intl.formatMessage(messages.tracearrSettings)}
             </h3>
             <p className="description">
-              {intl.formatMessage(messages.tautulliSettingsDescription)}
+              {intl.formatMessage(messages.tracearrSettingsDescription)}
             </p>
           </div>
           <Formik
             initialValues={{
-              tautulliHostname: dataTautulli?.hostname,
-              tautulliPort: dataTautulli?.port ?? 8181,
-              tautulliUseSsl: dataTautulli?.useSsl,
-              tautulliUrlBase: dataTautulli?.urlBase,
-              tautulliApiKey: dataTautulli?.apiKey,
-              tautulliExternalUrl: dataTautulli?.externalUrl,
+              tracearrHostname: dataTracearr?.hostname,
+              tracearrPort: dataTracearr?.port ?? 3000,
+              tracearrUseSsl: dataTracearr?.useSsl,
+              tracearrUrlBase: dataTracearr?.urlBase,
+              tracearrApiKey: dataTracearr?.apiKey,
             }}
-            validationSchema={TautulliSettingsSchema}
+            validationSchema={TracearrSettingsSchema}
             onSubmit={async (values) => {
               try {
-                await axios.post('/api/v1/settings/tautulli', {
-                  hostname: values.tautulliHostname,
-                  port: Number(values.tautulliPort),
-                  useSsl: values.tautulliUseSsl,
-                  urlBase: values.tautulliUrlBase,
-                  apiKey: values.tautulliApiKey,
-                  externalUrl: values.tautulliExternalUrl,
-                } as TautulliSettings);
+                await axios.post('/api/v1/settings/tracearr', {
+                  hostname: values.tracearrHostname,
+                  port: Number(values.tracearrPort),
+                  useSsl: values.tracearrUseSsl,
+                  urlBase: values.tracearrUrlBase,
+                  apiKey: values.tracearrApiKey,
+                } as TracearrSettings);
 
                 addToast(
-                  intl.formatMessage(messages.toastTautulliSettingsSuccess),
+                  intl.formatMessage(messages.toastTracearrSettingsSuccess),
                   {
                     autoDismiss: true,
                     appearance: 'success',
@@ -765,14 +755,14 @@ const SettingsPlex = ({ onComplete }: SettingsPlexProps) => {
                 );
               } catch (e) {
                 addToast(
-                  intl.formatMessage(messages.toastTautulliSettingsFailure),
+                  intl.formatMessage(messages.toastTracearrSettingsFailure),
                   {
                     autoDismiss: true,
                     appearance: 'error',
                   }
                 );
               } finally {
-                revalidateTautulli();
+                revalidateTracearr();
               }
             }}
           >
@@ -788,32 +778,32 @@ const SettingsPlex = ({ onComplete }: SettingsPlexProps) => {
               return (
                 <form className="section" onSubmit={handleSubmit}>
                   <div className="form-row">
-                    <label htmlFor="tautulliHostname" className="text-label">
+                    <label htmlFor="tracearrHostname" className="text-label">
                       {intl.formatMessage(messages.hostname)}
                       <span className="label-required">*</span>
                     </label>
                     <div className="form-input-area">
                       <div className="form-input-field">
                         <span className="inline-flex cursor-default items-center rounded-l-md border border-r-0 border-gray-500 bg-gray-800 px-3 text-gray-100 sm:text-sm">
-                          {values.tautulliUseSsl ? 'https://' : 'http://'}
+                          {values.tracearrUseSsl ? 'https://' : 'http://'}
                         </span>
                         <Field
                           type="text"
                           inputMode="url"
-                          id="tautulliHostname"
-                          name="tautulliHostname"
+                          id="tracearrHostname"
+                          name="tracearrHostname"
                           className="rounded-r-only"
                         />
                       </div>
-                      {errors.tautulliHostname &&
-                        touched.tautulliHostname &&
-                        typeof errors.tautulliHostname === 'string' && (
-                          <div className="error">{errors.tautulliHostname}</div>
+                      {errors.tracearrHostname &&
+                        touched.tracearrHostname &&
+                        typeof errors.tracearrHostname === 'string' && (
+                          <div className="error">{errors.tracearrHostname}</div>
                         )}
                     </div>
                   </div>
                   <div className="form-row">
-                    <label htmlFor="tautulliPort" className="text-label">
+                    <label htmlFor="tracearrPort" className="text-label">
                       {intl.formatMessage(messages.port)}
                       <span className="label-required">*</span>
                     </label>
@@ -821,41 +811,41 @@ const SettingsPlex = ({ onComplete }: SettingsPlexProps) => {
                       <Field
                         type="text"
                         inputMode="numeric"
-                        id="tautulliPort"
-                        name="tautulliPort"
+                        id="tracearrPort"
+                        name="tracearrPort"
                         className="short"
                         autoComplete="off"
                         data-1pignore="true"
                         data-lpignore="true"
                         data-bwignore="true"
                       />
-                      {errors.tautulliPort &&
-                        touched.tautulliPort &&
-                        typeof errors.tautulliPort === 'string' && (
-                          <div className="error">{errors.tautulliPort}</div>
+                      {errors.tracearrPort &&
+                        touched.tracearrPort &&
+                        typeof errors.tracearrPort === 'string' && (
+                          <div className="error">{errors.tracearrPort}</div>
                         )}
                     </div>
                   </div>
                   <div className="form-row">
-                    <label htmlFor="tautulliUseSsl" className="checkbox-label">
+                    <label htmlFor="tracearrUseSsl" className="checkbox-label">
                       {intl.formatMessage(messages.enablessl)}
                     </label>
                     <div className="form-input-area">
                       <Field
                         type="checkbox"
-                        id="tautulliUseSsl"
-                        name="tautulliUseSsl"
+                        id="tracearrUseSsl"
+                        name="tracearrUseSsl"
                         onChange={() => {
                           setFieldValue(
-                            'tautulliUseSsl',
-                            !values.tautulliUseSsl
+                            'tracearrUseSsl',
+                            !values.tracearrUseSsl
                           );
                         }}
                       />
                     </div>
                   </div>
                   <div className="form-row">
-                    <label htmlFor="tautulliUrlBase" className="text-label">
+                    <label htmlFor="tracearrUrlBase" className="text-label">
                       {intl.formatMessage(messages.urlBase)}
                     </label>
                     <div className="form-input-area">
@@ -863,63 +853,38 @@ const SettingsPlex = ({ onComplete }: SettingsPlexProps) => {
                         <Field
                           type="text"
                           inputMode="url"
-                          id="tautulliUrlBase"
-                          name="tautulliUrlBase"
+                          id="tracearrUrlBase"
+                          name="tracearrUrlBase"
                           autoComplete="off"
                           data-1pignore="true"
                           data-lpignore="true"
                           data-bwignore="true"
                         />
                       </div>
-                      {errors.tautulliUrlBase &&
-                        touched.tautulliUrlBase &&
-                        typeof errors.tautulliUrlBase === 'string' && (
-                          <div className="error">{errors.tautulliUrlBase}</div>
+                      {errors.tracearrUrlBase &&
+                        touched.tracearrUrlBase &&
+                        typeof errors.tracearrUrlBase === 'string' && (
+                          <div className="error">{errors.tracearrUrlBase}</div>
                         )}
                     </div>
                   </div>
                   <div className="form-row">
-                    <label htmlFor="tautulliApiKey" className="text-label">
-                      {intl.formatMessage(messages.tautulliApiKey)}
+                    <label htmlFor="tracearrApiKey" className="text-label">
+                      {intl.formatMessage(messages.tracearrApiKey)}
                       <span className="label-required">*</span>
                     </label>
                     <div className="form-input-area">
                       <div className="form-input-field">
                         <SensitiveInput
                           as="field"
-                          id="tautulliApiKey"
-                          name="tautulliApiKey"
+                          id="tracearrApiKey"
+                          name="tracearrApiKey"
                         />
                       </div>
-                      {errors.tautulliApiKey &&
-                        touched.tautulliApiKey &&
-                        typeof errors.tautulliApiKey === 'string' && (
-                          <div className="error">{errors.tautulliApiKey}</div>
-                        )}
-                    </div>
-                  </div>
-                  <div className="form-row">
-                    <label htmlFor="tautulliExternalUrl" className="text-label">
-                      {intl.formatMessage(messages.externalUrl)}
-                    </label>
-                    <div className="form-input-area">
-                      <div className="form-input-field">
-                        <Field
-                          type="text"
-                          inputMode="url"
-                          id="tautulliExternalUrl"
-                          name="tautulliExternalUrl"
-                          autoComplete="off"
-                          data-1pignore="true"
-                          data-lpignore="true"
-                          data-bwignore="true"
-                        />
-                      </div>
-                      {errors.tautulliExternalUrl &&
-                        touched.tautulliExternalUrl && (
-                          <div className="error">
-                            {errors.tautulliExternalUrl}
-                          </div>
+                      {errors.tracearrApiKey &&
+                        touched.tracearrApiKey &&
+                        typeof errors.tracearrApiKey === 'string' && (
+                          <div className="error">{errors.tracearrApiKey}</div>
                         )}
                     </div>
                   </div>

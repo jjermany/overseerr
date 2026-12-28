@@ -1,6 +1,6 @@
 import PlexAPI from '@server/api/plexapi';
 import PlexTvAPI from '@server/api/plextv';
-import TautulliAPI from '@server/api/tautulli';
+import TracearrAPI from '@server/api/tracearr';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import { MediaRequest } from '@server/entity/MediaRequest';
@@ -19,6 +19,7 @@ import { Permission } from '@server/lib/permissions';
 import { plexFullScanner } from '@server/lib/scanners/plex';
 import type { JobId, MainSettings } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
+import tracearrSync from '@server/lib/watchHistory';
 import logger from '@server/logger';
 import { isAuthenticated } from '@server/middleware/auth';
 import discoverSettingRoutes from '@server/routes/settings/discover';
@@ -30,7 +31,6 @@ import fs from 'fs';
 import { escapeRegExp, merge, omit, set, sortBy } from 'lodash';
 import { rescheduleJob } from 'node-schedule';
 import path from 'path';
-import semver from 'semver';
 import { URL } from 'url';
 import notificationRoutes from './notifications';
 import radarrRoutes from './radarr';
@@ -243,41 +243,44 @@ settingsRoutes.post('/plex/sync', (req, res) => {
   return res.status(200).json(plexFullScanner.status());
 });
 
-settingsRoutes.get('/tautulli', (_req, res) => {
+settingsRoutes.get('/tracearr', (_req, res) => {
   const settings = getSettings();
 
-  res.status(200).json(settings.tautulli);
+  res.status(200).json(settings.tracearr);
 });
 
-settingsRoutes.post('/tautulli', async (req, res, next) => {
+settingsRoutes.post('/tracearr', async (req, res, next) => {
   const settings = getSettings();
 
-  Object.assign(settings.tautulli, req.body);
+  Object.assign(settings.tracearr, req.body);
 
-  if (settings.tautulli.hostname) {
+  if (settings.tracearr.hostname) {
     try {
-      const tautulliClient = new TautulliAPI(settings.tautulli);
+      const health = await new TracearrAPI(settings.tracearr).getHealth();
 
-      const result = await tautulliClient.getInfo();
-
-      if (!semver.gte(semver.coerce(result?.tautulli_version) ?? '', '2.9.0')) {
-        throw new Error('Tautulli version not supported');
+      if (health?.status !== 'ok') {
+        throw new Error('Tracearr did not report a healthy status');
       }
-
-      settings.save();
     } catch (e) {
-      logger.error('Something went wrong testing Tautulli connection', {
+      logger.error('Something went wrong testing Tracearr connection', {
         label: 'API',
         errorMessage: e.message,
       });
       return next({
         status: 500,
-        message: 'Unable to connect to Tautulli.',
+        message: 'Unable to connect to Tracearr.',
       });
     }
   }
 
-  return res.status(200).json(settings.tautulli);
+  settings.save();
+
+  if (settings.tracearr.hostname) {
+    // Bring history in right away rather than on the next scheduled run
+    tracearrSync.run();
+  }
+
+  return res.status(200).json(settings.tracearr);
 });
 
 settingsRoutes.get(

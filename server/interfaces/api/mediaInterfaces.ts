@@ -6,6 +6,13 @@ export interface MediaResultsResponse extends PaginatedResponse {
   results: Media[];
 }
 
+/** TMDB IDs of what the signed-in user has watched */
+export interface UserWatchedResponse {
+  movies: number[];
+  series: number[];
+  seriesPartial: number[];
+}
+
 export interface MediaWatchDataResponse {
   data?: {
     users: User[];
