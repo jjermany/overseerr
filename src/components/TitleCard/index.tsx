@@ -160,37 +160,37 @@ const TitleCard = ({
                   : intl.formatMessage(globalMessages.tvshow)}
               </div>
             </div>
-            {currentStatus && currentStatus !== MediaStatus.UNKNOWN && (
-              <div className="pointer-events-none z-40 flex items-center">
+            <div className="pointer-events-none z-40 flex items-center space-x-1">
+              {watchedState && (
+                <div
+                  className={`flex h-4 w-4 items-center justify-center rounded-full border shadow-md sm:h-5 sm:w-5 ${
+                    watchedState === 'watched'
+                      ? 'border-gray-200 bg-gray-100 text-gray-900'
+                      : 'border-gray-400 bg-gray-900 bg-opacity-80 text-gray-100'
+                  }`}
+                  title={intl.formatMessage(
+                    watchedState === 'watched'
+                      ? messages.watched
+                      : messages.watchedpartial
+                  )}
+                  data-testid={`title-card-${watchedState}`}
+                >
+                  {watchedState === 'watched' ? (
+                    <CheckIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                  ) : (
+                    <PlayIcon className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
+                  )}
+                </div>
+              )}
+              {currentStatus && currentStatus !== MediaStatus.UNKNOWN && (
                 <StatusBadgeMini
                   status={currentStatus}
                   inProgress={inProgress}
                   shrink
                 />
-              </div>
-            )}
-          </div>
-          {watchedState && !showDetail && (
-            <div
-              className={`pointer-events-none absolute bottom-2 left-2 z-40 flex h-6 w-6 items-center justify-center rounded-full border shadow-md ${
-                watchedState === 'watched'
-                  ? 'border-gray-200 bg-gray-100 text-gray-900'
-                  : 'border-gray-400 bg-gray-900 bg-opacity-80 text-gray-100'
-              }`}
-              title={intl.formatMessage(
-                watchedState === 'watched'
-                  ? messages.watched
-                  : messages.watchedpartial
-              )}
-              data-testid={`title-card-${watchedState}`}
-            >
-              {watchedState === 'watched' ? (
-                <CheckIcon className="h-4 w-4" />
-              ) : (
-                <PlayIcon className="h-3 w-3" />
               )}
             </div>
-          )}
+          </div>
           <Transition
             as={Fragment}
             show={isUpdating}
