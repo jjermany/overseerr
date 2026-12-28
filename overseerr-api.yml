@@ -4155,7 +4155,15 @@ paths:
                   seriesPartial:
                     type: array
                     items:
-                      type: number
+                      type: object
+                      properties:
+                        tmdbId:
+                          type: number
+                        watched:
+                          type: number
+                        aired:
+                          type: number
+                          nullable: true
   /search:
     get:
       summary: Search for movies, TV shows, or people
