@@ -7,15 +7,22 @@ import ErrorCard from '@app/components/TitleCard/ErrorCard';
 import Placeholder from '@app/components/TitleCard/Placeholder';
 import { useIsTouch } from '@app/hooks/useIsTouch';
 import { Permission, useUser } from '@app/hooks/useUser';
+import useWatched from '@app/hooks/useWatched';
 import globalMessages from '@app/i18n/globalMessages';
 import { withProperties } from '@app/utils/typeHelpers';
 import { Transition } from '@headlessui/react';
 import { ArrowDownTrayIcon } from '@heroicons/react/24/outline';
+import { CheckIcon, PlayIcon } from '@heroicons/react/24/solid';
 import { MediaStatus } from '@server/constants/media';
 import type { MediaType } from '@server/models/Search';
 import Link from 'next/link';
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import { useIntl } from 'react-intl';
+import { defineMessages, useIntl } from 'react-intl';
+
+const messages = defineMessages({
+  watched: 'Watched',
+  watchedpartial: 'Started watching',
+});
 
 interface TitleCardProps {
   id: number;
@@ -44,6 +51,8 @@ const TitleCard = ({
   const isTouch = useIsTouch();
   const intl = useIntl();
   const { hasPermission } = useUser();
+  const { getWatchedState } = useWatched();
+  const watchedState = getWatchedState(id, mediaType);
   const [isUpdating, setIsUpdating] = useState(false);
   const [currentStatus, setCurrentStatus] = useState(status);
   const [showDetail, setShowDetail] = useState(false);
@@ -161,6 +170,27 @@ const TitleCard = ({
               </div>
             )}
           </div>
+          {watchedState && !showDetail && (
+            <div
+              className={`pointer-events-none absolute bottom-2 left-2 z-40 flex h-6 w-6 items-center justify-center rounded-full border shadow-md ${
+                watchedState === 'watched'
+                  ? 'border-gray-200 bg-gray-100 text-gray-900'
+                  : 'border-gray-400 bg-gray-900 bg-opacity-80 text-gray-100'
+              }`}
+              title={intl.formatMessage(
+                watchedState === 'watched'
+                  ? messages.watched
+                  : messages.watchedpartial
+              )}
+              data-testid={`title-card-${watchedState}`}
+            >
+              {watchedState === 'watched' ? (
+                <CheckIcon className="h-4 w-4" />
+              ) : (
+                <PlayIcon className="h-3 w-3" />
+              )}
+            </div>
+          )}
           <Transition
             as={Fragment}
             show={isUpdating}

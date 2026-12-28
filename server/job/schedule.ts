@@ -7,6 +7,7 @@ import { radarrScanner } from '@server/lib/scanners/radarr';
 import { sonarrScanner } from '@server/lib/scanners/sonarr';
 import type { JobId } from '@server/lib/settings';
 import { getSettings } from '@server/lib/settings';
+import tracearrSync from '@server/lib/watchHistory';
 import watchlistSync from '@server/lib/watchlistsync';
 import logger from '@server/logger';
 import schedule from 'node-schedule';
@@ -121,6 +122,22 @@ export const startJobs = (): void => {
     }),
     running: () => availabilitySync.running,
     cancelFn: () => availabilitySync.cancel(),
+  });
+
+  // Copy new plays from Tracearr every 15 minutes
+  scheduledJobs.push({
+    id: 'tracearr-sync',
+    name: 'Tracearr Sync',
+    type: 'process',
+    interval: 'minutes',
+    cronSchedule: jobs['tracearr-sync'].schedule,
+    job: schedule.scheduleJob(jobs['tracearr-sync'].schedule, () => {
+      logger.info('Starting scheduled job: Tracearr Sync', {
+        label: 'Jobs',
+      });
+      tracearrSync.run();
+    }),
+    running: () => tracearrSync.running(),
   });
 
   // Run download sync every minute
