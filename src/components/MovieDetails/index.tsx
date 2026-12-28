@@ -12,6 +12,7 @@ import type { PlayButtonLink } from '@app/components/Common/PlayButton';
 import PlayButton from '@app/components/Common/PlayButton';
 import Tag from '@app/components/Common/Tag';
 import Tooltip from '@app/components/Common/Tooltip';
+import WatchedBadge from '@app/components/Common/WatchedBadge';
 import ExternalLinkBlock from '@app/components/ExternalLinkBlock';
 import IssueModal from '@app/components/IssueModal';
 import ManageSlideOver from '@app/components/ManageSlideOver';
@@ -371,6 +372,7 @@ const MovieDetails = ({ movie }: MovieDetailsProps) => {
                   isAnime={isAnime}
                 />
               )}
+            <WatchedBadge tmdbId={data.id} mediaType="movie" />
           </div>
           <h1 data-testid="media-title">
             {data.title}{' '}
